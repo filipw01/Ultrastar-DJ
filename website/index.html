@@ -169,6 +169,7 @@ E</code></pre>
             straight from YouTube — no files to collect.</p>
           <p>Classic UltraStar songs work too: MP3 or other audio files, with or without a video (MP4, MKV, AVI and
             more).</p>
+          <p><button type="button" class="link" data-open-youtube>YouTube limits at long parties →</button></p>
         </div>
       </article>
 
@@ -268,15 +269,15 @@ E</code></pre>
   <section class="section tint" id="download">
     <div class="wrap">
       <h2>Download</h2>
-      <p class="section-lead">Version <b>0.9.0 beta 3</b> · free · the app updates itself after that.</p>
+      <p class="section-lead">Version <b>0.9.0 beta 4</b> · free · the app updates itself after that.</p>
       <div class="downloads">
-        <a class="dl" data-os="mac" data-help="mac" href="https://github.com/retotito/Ultrastar-DJ/releases/download/v0.9.0-beta.3/Ultrastar-DJ-0.9.0-beta.3-osx-arm64.dmg">
+        <a class="dl" data-os="mac" data-help="mac" href="https://github.com/retotito/Ultrastar-DJ/releases/download/v0.9.0-beta.4/Ultrastar-DJ-0.9.0-beta.4-osx-arm64.dmg">
           <svg class="os"><use href="#os-mac"/></svg><b>Mac with Apple Silicon</b><span>M1 or newer · macOS 14 or newer</span></a>
-        <a class="dl" data-os="mac" data-help="mac" href="https://github.com/retotito/Ultrastar-DJ/releases/download/v0.9.0-beta.3/Ultrastar-DJ-0.9.0-beta.3-osx-x64.dmg">
+        <a class="dl" data-os="mac" data-help="mac" href="https://github.com/retotito/Ultrastar-DJ/releases/download/v0.9.0-beta.4/Ultrastar-DJ-0.9.0-beta.4-osx-x64.dmg">
           <svg class="os"><use href="#os-mac"/></svg><b>Mac with Intel</b><span>macOS 14 or newer</span></a>
-        <a class="dl" data-os="windows" data-help="windows" href="https://github.com/retotito/Ultrastar-DJ/releases/download/v0.9.0-beta.3/UltrastarDJ-win-Setup.exe">
+        <a class="dl" data-os="windows" data-help="windows" href="https://github.com/retotito/Ultrastar-DJ/releases/download/v0.9.0-beta.4/UltrastarDJ-win-Setup.exe">
           <svg class="os"><use href="#os-windows"/></svg><b>Windows</b><span>Windows 10 or 11</span></a>
-        <a class="dl" data-os="linux" data-help="linux" href="https://github.com/retotito/Ultrastar-DJ/releases/download/v0.9.0-beta.3/UltrastarDJ.AppImage">
+        <a class="dl" data-os="linux" data-help="linux" href="https://github.com/retotito/Ultrastar-DJ/releases/download/v0.9.0-beta.4/UltrastarDJ.AppImage">
           <svg class="os"><use href="#os-linux"/></svg><b>Linux</b><span>x64 · AppImage</span></a>
       </div>
       <p class="small muted">
@@ -381,6 +382,34 @@ E</code></pre>
   </ul>
   <p class="small muted">Finished a song? Share it with everyone on <a href="https://usdb.animux.de" target="_blank" rel="noopener">USDB</a>
     — after their next USDB sync, every Ultrastar DJ user can sing it.</p>
+</dialog>
+
+<!-- Long parties: what YouTube does after many songs, and what the app does about it -->
+<dialog class="help" id="youtube">
+  <form method="dialog" class="help-close"><button aria-label="Close">✕</button></form>
+  <h2 class="help-title">YouTube limits at long parties</h2>
+  <p class="muted">YouTube songs play for free, without an account. After a lot of songs in a row, YouTube sometimes
+    asks "are you a bot?" and stops answering for a while. That pause belongs to your internet connection — not to the
+    app or the computer — and it passes by itself.</p>
+  <ul class="tool-list">
+    <li><b>Few questions to YouTube</b>
+      <span>Ultrastar DJ asks YouTube once per song — previewing a song and then singing it counts once. In our
+        3-hour test with 300 previews and 46 songs sung, YouTube never paused.</span></li>
+    <li><b>If it pauses anyway</b>
+      <span>You get one clear message, and the app waits a few minutes before it tries again. Restarting does not
+        help — waiting does. Songs from your own files keep playing meanwhile.</span></li>
+    <li><b>Nothing gets lost</b>
+      <span>The queue and your guests' requests are kept, even if the app or the computer restarts.</span></li>
+  </ul>
+  <h3 class="help-sub">Tips for a long night</h3>
+  <ul>
+    <li>Keep the party favourites as files (MP3 or video): they play without the internet.
+      <a href="https://github.com/bohning/usdb_syncer" target="_blank" rel="noopener">USDB Syncer</a> downloads USDB
+      songs with their music and video to your computer — add that folder in Ultrastar DJ.</li>
+    <li>Paused and can't wait? Switch the computer to another connection, for example your phone's hotspot.</li>
+    <li>Age-restricted (18+) videos need a YouTube login, which Ultrastar DJ does not use — pick another version of
+      the song.</li>
+  </ul>
 </dialog>
 
 <script src="main.js"></script>

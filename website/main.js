@@ -50,9 +50,12 @@ document.querySelector('[data-open-help]').addEventListener('click', () => {
 // Song tools
 const tools = document.getElementById('tools');
 document.querySelector('[data-open-tools]').addEventListener('click', () => tools.showModal());
+// YouTube limits at long parties
+const youtube = document.getElementById('youtube');
+document.querySelector('[data-open-youtube]').addEventListener('click', () => youtube.showModal());
 
 // A click on the dark backdrop closes a popup too.
-for (const dialog of [help, tools]) {
+for (const dialog of [help, tools, youtube]) {
   dialog.addEventListener('click', e => {
     const r = dialog.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();

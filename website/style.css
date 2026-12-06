@@ -275,6 +275,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--brand); font
 }
 .help::backdrop { background: rgba(15, 20, 35, .55); }
 .help-title { font-size: 24px; padding-right: 32px; }
+.help-sub { font-size: 17px; margin: 20px 0 4px; }
 .help-close { position: absolute; top: 14px; right: 14px; margin: 0; }
 .help-close button { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--tint); cursor: pointer; font-size: 16px; color: var(--text); }
 .tabs { display: flex; gap: 6px; background: var(--tint); padding: 4px; border-radius: 999px; margin: 16px 0; }
