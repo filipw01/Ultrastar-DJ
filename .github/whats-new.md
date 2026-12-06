@@ -4,3 +4,4 @@
 - Guests' phones say when the songbook is paused, when the public link has ended, and when the app was restarted.
 - The party PIN stays as you set it, also with the public link.
 - The update dialog now shows what's new.
+- A wireless mic that doesn't answer (switched off, or held by a sound app) no longer freezes the app: you get a short message, and the song plays without it.
