@@ -892,7 +892,7 @@ Acer Aspire V3-772G, built-in audio + Logitech H340 USB headset).
 
 ---
 
-## Sprint 37 — YouTube at long parties  *(in progress)*
+## Sprint 37 — YouTube at long parties  *(closed — released in 0.9.0-beta.4)*
 
 From GitHub issue #5 (a bar): after ~2 h YouTube answers "confirm you're not a bot", 18+ videos need a login, and a
 restart lost the guests' requests.
@@ -927,8 +927,8 @@ restart lost the guests' requests.
   Failures: 6 videos gone from YouTube, 2 USDB songs without a link, 6 in a 15-min stretch where YouTube's video
   servers sent nothing (lookups slow, then fine again by themselves). .NET heap flat (145–158 MB). Idea for later:
   one automatic retry with a fresh lookup after "took too long".
-- [ ] Verified live; released; reply to Kayert (#5)
-- [ ] After the release: website, section "YouTube or your own files / A .txt and a YouTube link — that's a song" —
+- [x] Verified live; released in 0.9.0-beta.4; replied to Kayert, #5 closed
+- [x] After the release: website, section "YouTube or your own files / A .txt and a YouTube link — that's a song" —
       add an explanation (e.g. a "Long parties?" link opening a popup like "Create your own songs"): YouTube may pause
       after many songs; the app asks it as rarely as it can, says so clearly, and local songs always work
 
