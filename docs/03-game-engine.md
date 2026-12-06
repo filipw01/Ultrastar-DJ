@@ -246,13 +246,21 @@ presence, the rules are in `Core.Players.MicPresence` (tested).
 
 - **Detection:** PortAudio can only re-enumerate with no stream open. Idle (no mic test, no song, no monitor): the
   device list is re-read every 3 s. With streams open, a dying stream reports its device (`MicEngine.DeviceLost`).
-  Opening a stream and re-enumerating share one lock in `PortAudioBackend`.
+  Opening a stream (`Pa_OpenStream`) and re-enumerating share one lock in `PortAudioBackend`.
 - **Unplugged** (idle, during a mic test, or at start for a saved mic that is not there): the mic is **unassigned**
   (dropdown shows "— no microphone —"), a toast names the players. `DisplayService` takes a player without a mic off
   its beamer; that card's mic test stops. Nothing is restored automatically.
 - **Plugged in:** toast "Microphone connected — assign it under Audio Input"; the device lists update by themselves.
 - **Mid-song loss** (`GameMicLost`): the song **stops** (rewound, still loaded), **both beamers close**, a warning
   toast in the DJ window explains: plug in, assign, start again.
+- **Device does not answer** (switched-off wireless mic, or an app that changes sound or microphones holding the
+  device — seen on macOS with a SingStar dongle and a volume-mixer app: CoreAudio's start never returned and the app
+  froze). Starting and stopping a stream run under `DeviceWatchdog` (tested): the caller waits at most 4 s (start) /
+  3 s (stop), the driver call goes on in the background. Until it returns the device is **stuck**: opening it fails at
+  once (`AudioDeviceNotRespondingException`). A start that returns late is closed at once; then the next try works.
+  The mic **stays assigned**; one toast "Mic doesn't answer" names the players (in a song: "the song plays without
+  it"); Calibrate shows the same in its status line. Only the native open (`Pa_OpenStream`) holds the backend lock,
+  so a stuck mic never blocks the monitor output or other mics. The device list is not re-read while the call hangs.
 - **Mic test is per player card** (Test / Stop); tested mics are one set opened together (L/R of one dongle share a
   stream); the monitor follows the tested mics. Closing the Audio Input panel (any way) stops all tests.
 

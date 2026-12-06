@@ -243,11 +243,19 @@ public sealed partial class PlayersPanelViewModel : ViewModelBase, IDisposable
         try
         {
             string outputKey = _outputs.GameOutputKey;
-            LatencyTest.Result r = await _audio.Latency.RunAsync(output, card.Config.Mic, card.Config.InputGain, trials: 5,
-                progress: new Progress<double>(ms => Status = L.F("audio_input.calibrating_ms", card.Config.Name, ms)));
+            // Off the UI thread: opening the mic can take seconds when its device does not answer.
+            MicBinding mic = card.Config.Mic;
+            double gain = card.Config.InputGain;
+            Progress<double> progress = new(ms => Status = L.F("audio_input.calibrating_ms", card.Config.Name, ms));
+            LatencyTest.Result r = await Task.Run(() => _audio.Latency.RunAsync(output, mic, gain, trials: 5, progress));
             _players.Update(card.Config.Id, p => p.WithCalibration(outputKey, Math.Round(r.MedianMs)));
             card.Reload();
             Status = L.F("audio_input.calibrated", card.Config.Name, r.MedianMs, card.MicDelayMsText, string.Join(", ", r.TrialsMs.Select(t => t.ToString("F0"))));
+        }
+        catch (AudioDeviceNotRespondingException ex)
+        {
+            Status = ex.Message;
+            _audio.WarnNotResponding([card.Config]);
         }
         catch (AudioBackendException ex)
         {

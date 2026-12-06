@@ -1,3 +1,5 @@
+using UltrastarDJ.Core.Localization;
+
 namespace UltrastarDJ.Audio;
 
 /// <summary>
@@ -58,4 +60,14 @@ public interface IAudioBackend : IDisposable
     IAudioLine OpenOutput(string deviceId, int channelOffset, double? sampleRateHz, AudioOutputCallback callback);
 }
 
-public sealed class AudioBackendException(string message, Exception? inner = null) : Exception(message, inner);
+public class AudioBackendException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>
+/// The device's driver did not answer in time (switched-off wireless mic, an app holding the device). The device is
+/// skipped until the driver call returns; everything else keeps working.
+/// </summary>
+public sealed class AudioDeviceNotRespondingException(string deviceId)
+    : AudioBackendException(Text.F("audio.device_not_responding", "{0} does not respond. Is it switched on? An app that changes sound or microphones (e.g. a volume mixer) may be holding it.", deviceId))
+{
+    public string DeviceId => deviceId;
+}

@@ -932,6 +932,21 @@ restart lost the guests' requests.
       add an explanation (e.g. a "Long parties?" link opening a popup like "Create your own songs"): YouTube may pause
       after many songs; the app asks it as rarely as it can, says so clearly, and local songs always work
 
+## Sprint 38 — A mic that does not answer must not freeze the app  *(done)*
+
+Seen on the Mac: SingStar wireless dongle, mics switched off, "Vorssaint" (volume mixer / mic mute app) running —
+Test mic or Calibrate showed the spinning wheel for good. Snapshots: CoreAudio's stream start never returned.
+
+- [x] Start and stop of every audio stream with a time limit (`DeviceWatchdog`, tested): 4 s start, 3 s stop; the
+      device is skipped until the driver answers, a late start is closed again
+- [x] Only `Pa_OpenStream` holds the backend lock: a stuck mic does not block the monitor or other mics
+- [x] Toast "Mic doesn't answer" (Test mic, Calibrate, song start — "the song plays without it"); texts in 13 languages
+- [x] Calibrate opens the mic off the UI thread; "Opening input …" in the log before each open
+- [x] Verified live (bundled app, Vorssaint on): the first mic start after launch took 37 s — the app gave up after
+      4 s with the message, refused the retry at once, closed the late start; afterwards every start took < 0.1 s
+      (song, Test mic, Calibrate). Likely why it used to hang for good: CoreAudio's start needs the main thread,
+      which the old code blocked while waiting
+
 ---
 
 ## Later / ideas

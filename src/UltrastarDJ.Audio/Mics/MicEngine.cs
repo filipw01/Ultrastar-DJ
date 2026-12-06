@@ -39,10 +39,15 @@ public sealed class MicEngine : IDisposable
     public IReadOnlyCollection<MicPipeline> Pipelines => _pipelines.Values;
     public MicPipeline? Pipeline(int playerId) => _pipelines.GetValueOrDefault(playerId);
 
+    /// <summary>Players whose mic device did not answer at the last <see cref="Start"/> (the others run without them).</summary>
+    public IReadOnlyList<int> NotResponding { get; private set; } = [];
+
     /// <summary>Opens streams for the given slots (replacing any running set) and starts analysing.</summary>
     public void Start(IReadOnlyList<MicSlot> slots)
     {
         Stop();
+        List<int> notResponding = [];
+        NotResponding = notResponding;
         lock (_gate)
         {
             foreach (IGrouping<string, MicSlot> byDevice in slots.GroupBy(s => s.Mic.DeviceId))
@@ -68,6 +73,14 @@ public sealed class MicEngine : IDisposable
                     ds.Line = _backend.OpenInput(info.Id, Math.Min(2, info.MaxInputChannels), null, ds.OnInput);
                     ds.DeviceId = info.Id;
                     _streams.Add(ds);
+                }
+                catch (AudioDeviceNotRespondingException)
+                {
+                    notResponding.AddRange(pipes.Select(p => p.PlayerId));
+                    foreach (MicPipeline p in pipes)
+                    {
+                        _pipelines.Remove(p.PlayerId);
+                    }
                 }
                 catch (AudioBackendException ex)
                 {

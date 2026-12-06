@@ -10,6 +10,8 @@ namespace UltrastarDJ.Audio.PortAudio;
 /// <see cref="IAudioBackend"/> over PortAudio. Holds Pa_Initialize for its lifetime; device refresh
 /// re-initialises, which is why it is refused while streams exist. Refresh runs on a background poll, so opening a
 /// stream takes the same lock: a re-initialise can never happen between resolving a device index and opening it.
+/// Starting and stopping a stream run outside that lock and under a <see cref="DeviceWatchdog"/>: the driver can block
+/// there for good (docs/03-game-engine.md "Mic plug / unplug"), and that must cost only that device.
 /// </summary>
 public sealed class PortAudioBackend : IAudioBackend
 {
@@ -22,7 +24,12 @@ public sealed class PortAudioBackend : IAudioBackend
     /// default (~11 ms at 48 kHz) — the monitor stays responsive and mpv keeps the buffer it expects.
     /// </summary>
     public const uint OutputBlockFrames = 512;
+
+    // A normal start takes milliseconds, a Bluetooth device about a second; stop is quicker still.
+    private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(3);
     private readonly ILogger<PortAudioBackend> _log;
+    private readonly DeviceWatchdog _watchdog;
     private readonly HashSet<PaStream> _streams = [];
     private List<AudioDeviceInfo> _devices = [];
     private Dictionary<string, int> _indexById = [];
@@ -31,6 +38,7 @@ public sealed class PortAudioBackend : IAudioBackend
     public PortAudioBackend(ILogger<PortAudioBackend> log)
     {
         _log = log;
+        _watchdog = new DeviceWatchdog(StartTimeout, StopTimeout, log);
         Initialise();
         _log.LogInformation("PortAudio {Version}: {Count} devices", PortAudioSharp.PortAudio.VersionInfo.versionText, _devices.Count);
     }
@@ -190,18 +198,34 @@ public sealed class PortAudioBackend : IAudioBackend
 
     public IAudioLine OpenInput(string deviceId, int channels, double? sampleRateHz, AudioInputCallback callback)
     {
-        lock (InitLock)
+        _log.LogInformation("Opening input {Device}", deviceId);
+        return _watchdog.Open(deviceId, () =>
         {
-            return OpenInputLocked(deviceId, channels, sampleRateHz, callback);
-        }
+            PaStream stream;
+            lock (InitLock)
+            {
+                stream = OpenInputLocked(deviceId, channels, sampleRateHz, callback);
+            }
+
+            stream.Start();
+            _log.LogInformation("Input started: {Device}", deviceId);
+            return stream;
+        });
     }
 
     public IAudioLine OpenOutput(string deviceId, int channelOffset, double? sampleRateHz, AudioOutputCallback callback)
     {
-        lock (InitLock)
+        return _watchdog.Open(deviceId, () =>
         {
-            return OpenOutputLocked(deviceId, channelOffset, sampleRateHz, callback);
-        }
+            PaStream stream;
+            lock (InitLock)
+            {
+                stream = OpenOutputLocked(deviceId, channelOffset, sampleRateHz, callback);
+            }
+
+            stream.Start();
+            return stream;
+        });
     }
 
     private unsafe PaStream OpenInputLocked(string deviceId, int channels, double? sampleRateHz, AudioInputCallback callback)
@@ -229,7 +253,7 @@ public sealed class PortAudioBackend : IAudioBackend
             PaStream excl = new(this, deviceId, rate, channels, channelOffset: 0);
             try
             {
-                excl.Open(exclusive, null, callback, null, PortAudioSharp.PortAudio.FramesPerBufferUnspecified);
+                excl.Create(exclusive, null, callback, null, PortAudioSharp.PortAudio.FramesPerBufferUnspecified);
                 _log.LogInformation("Input opened: {Device} ({Channels} ch @ {Rate} Hz, exclusive)", deviceId, channels, rate);
                 return excl;
             }
@@ -240,7 +264,7 @@ public sealed class PortAudioBackend : IAudioBackend
         }
 
         PaStream stream = new(this, deviceId, rate, channels, channelOffset: 0);
-        stream.Open(p, null, callback, null, PortAudioSharp.PortAudio.FramesPerBufferUnspecified);
+        stream.Create(p, null, callback, null, PortAudioSharp.PortAudio.FramesPerBufferUnspecified);
         _log.LogInformation("Input opened: {Device} ({Channels} ch @ {Rate} Hz)", deviceId, channels, rate);
         return stream;
     }
@@ -268,7 +292,7 @@ public sealed class PortAudioBackend : IAudioBackend
         };
 
         PaStream stream = new(this, deviceId, rate, channels, channelOffset);
-        stream.Open(null, p, null, callback, OutputBlockFrames);
+        stream.Create(null, p, null, callback, OutputBlockFrames);
         _log.LogInformation("Output opened: {Device} (ch {From}-{To} of {Channels} @ {Rate} Hz)", deviceId, channelOffset + 1, channelOffset + 2, channels, rate);
         return stream;
     }
@@ -292,7 +316,7 @@ public sealed class PortAudioBackend : IAudioBackend
             };
 
             PaStream stream = new(this, deviceId, rate, 2, channelOffset: 0);
-            stream.Open(null, p, null, callback, OutputBlockFrames);
+            stream.Create(null, p, null, callback, OutputBlockFrames);
             _log.LogInformation("Output opened: {Device} (2 ch @ {Rate} Hz)", deviceId, rate);
             return stream;
         }
@@ -359,7 +383,8 @@ public sealed class PortAudioBackend : IAudioBackend
         public int ChannelOffset => channelOffset;
         public bool IsActive => _stream?.IsActive ?? false;
 
-        public void Open(StreamParameters? inParams, StreamParameters? outParams, AudioInputCallback? input, AudioOutputCallback? output, uint framesPerBuffer)
+        /// <summary>Opens the device (Pa_OpenStream), under the backend's lock; registered from here on, so no refresh tears it down.</summary>
+        public void Create(StreamParameters? inParams, StreamParameters? outParams, AudioInputCallback? input, AudioOutputCallback? output, uint framesPerBuffer)
         {
             _input = input;
             _output = output;
@@ -367,16 +392,27 @@ public sealed class PortAudioBackend : IAudioBackend
             try
             {
                 _stream = new PaNativeStream(inParams, outParams, rate, framesPerBuffer, StreamFlags.ClipOff, _paCallback, null);
-                _stream.Start();
             }
             catch (PortAudioException ex)
             {
-                _stream?.Dispose();
-                _stream = null;
                 throw new AudioBackendException($"{deviceId}: {ex.Message}", ex);
             }
 
             owner.Register(this);
+        }
+
+        /// <summary>Starts the callbacks (Pa_StartStream) — the call that can block in the driver. Closes the stream if refused.</summary>
+        public void Start()
+        {
+            try
+            {
+                _stream!.Start();
+            }
+            catch (PortAudioException ex)
+            {
+                Dispose();
+                throw new AudioBackendException($"{deviceId}: {ex.Message}", ex);
+            }
         }
 
         // Set once if our callback threw; from then on the stream plays silence. Logged on Dispose (no logging here).
@@ -426,18 +462,22 @@ public sealed class PortAudioBackend : IAudioBackend
             return StreamCallbackResult.Continue;
         }
 
+        /// <summary>Returns after the stop timeout at the latest; a stop the driver holds finishes (and unregisters) later.</summary>
         public void Dispose()
         {
-            if (_stream is null)
+            if (Interlocked.Exchange(ref _stream, null) is { } stream)
             {
-                return;
+                owner._watchdog.Stop(deviceId, () => Close(stream));
             }
+        }
 
+        private void Close(PaNativeStream stream)
+        {
             try
             {
-                if (!_stream.IsStopped)
+                if (!stream.IsStopped)
                 {
-                    _stream.Stop();
+                    stream.Stop();
                 }
             }
             catch (PortAudioException)
@@ -445,8 +485,7 @@ public sealed class PortAudioBackend : IAudioBackend
                 // Device may already be gone; closing still releases the handle.
             }
 
-            _stream.Dispose();
-            _stream = null;
+            stream.Dispose();
             owner.Unregister(this);
             if (_failure is { } failure)
             {

@@ -82,6 +82,7 @@ public sealed class AudioInputService : IDisposable
     {
         _gameMode = false;
         Mics.Start(players.Where(p => p.Mic is not null).Select(p => new MicSlot(p.Id, p.Mic!, p.InputGain, p.Threshold)).ToList());
+        WarnNotResponding(Mics.NotResponding.Select(_players.Get).ToList());
     }
 
     /// <summary>Opens the singers' mics for a song. A mic lost now raises <see cref="GameMicLost"/> instead of a toast.</summary>
@@ -89,6 +90,22 @@ public sealed class AudioInputService : IDisposable
     {
         _gameMode = true;
         Mics.Start(slots);
+        WarnNotResponding(Mics.NotResponding.Select(_players.Get).ToList());
+    }
+
+    /// <summary>
+    /// One toast for mics whose device did not answer (docs/03-game-engine.md "Mic plug / unplug"). They stay
+    /// assigned: the device is there, it only did not start — switched off, or held by another app.
+    /// </summary>
+    public void WarnNotResponding(IReadOnlyList<PlayerConfig> players)
+    {
+        if (players.Count == 0)
+        {
+            return;
+        }
+
+        string who = string.Join(", ", players.Select(MicPresence.Describe));
+        _notifications.Warn(L.T("mic.not_responding"), L.F(_gameMode ? "mic.not_responding_game_detail" : "mic.not_responding_detail", who));
     }
 
     public void StopAll()
