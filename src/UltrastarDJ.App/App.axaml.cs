@@ -173,6 +173,7 @@ public sealed partial class App : Application
         services.AddSingleton<SongbookService>();
         services.AddSingleton<OutputsService>();
         services.AddSingleton<PlaybackService>();
+        services.AddSingleton<DjMicService>();
         services.AddSingleton<SyncTestService>();
         services.AddSingleton<DisplayService>();
         services.AddSingleton<UpdateService>();
@@ -183,6 +184,7 @@ public sealed partial class App : Application
         services.AddSingleton<Core.Queue.Playlist>();
         services.AddSingleton<NowPlayingViewModel>();
         services.AddSingleton<QueueViewModel>();
+        services.AddSingleton<DjMicViewModel>();
         services.AddSingleton<PreviewViewModel>();
         services.AddSingleton<LibraryViewModel>();
         services.AddSingleton<SourcesPanelViewModel>();

@@ -947,10 +947,22 @@ Test mic or Calibrate showed the spinning wheel for good. Snapshots: CoreAudio's
       (song, Test mic, Calibrate). Likely why it used to hang for good: CoreAudio's start needs the main thread,
       which the old code blocked while waiting
 
+## Sprint 39 — DJ mic for announcements  *(done)*
+
+GitHub #7 (eisenvater25): announce the next singers through the speaker, e.g. on "Get ready".
+
+- [x] DJ mic in Audio Input (below the players): any input, gain + gate, mix; settings kept
+- [x] Under the preview player: mic button (red when live) and volume fader with meter; heard on the game speaker
+- [x] Only while no song runs (idle, loaded, "Get ready", score); always off at start and from a song's countdown on
+- [x] Opened off the UI thread; toasts when it does not answer, cannot open, or is lost; texts in 13 languages
+- [x] Audio Input's DJ mic card has Test / Stop like a player card; a mic switched on by Test goes off with the panel
+- [x] Verified live (USB headset as DJ mic; on "Get ready", off from the countdown, singers' mics as before)
+
 ---
 
 ## Later / ideas
 
+- DJ mic push-to-talk: live only while a key is held
 - **Goal: a cleaned-up USDB list for every user** (brainstormed 2026-10-17, not started). Measured: no YouTube link
   at all (`#VIDEO:co=` = cover only) is visible in the text itself — 1 of 799 cached texts, both recorded load
   failures; light check (YouTube oEmbed: 200 / 400 / 401 / 404) ~0.2 s per link, ~1.5 h for 28 000, catches deleted /

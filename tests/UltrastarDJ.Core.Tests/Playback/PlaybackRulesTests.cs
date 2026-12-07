@@ -44,6 +44,16 @@ public class PlaybackRulesTests
     public void CanStop(PlaybackState state, bool expected) => Assert.Equal(expected, PlaybackRules.CanStop(state));
 
     [Theory]
+    [InlineData(Idle, true)]
+    [InlineData(Loaded, true)]
+    [InlineData(Preview, true)]    // "Get ready": announce the next singers
+    [InlineData(Score, true)]
+    [InlineData(Countdown, false)] // the singers' mics take over
+    [InlineData(Playing, false)]
+    [InlineData(Paused, false)]
+    public void DjMicAllowed(PlaybackState state, bool expected) => Assert.Equal(expected, PlaybackRules.DjMicAllowed(state));
+
+    [Theory]
     [InlineData(Loaded, PlayButton.Play)]
     [InlineData(Preview, PlayButton.Play)]
     [InlineData(Score, PlayButton.Play)]

@@ -81,6 +81,25 @@
       <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Gain, StringFormat='{}{0:P0}'}" VerticalAlignment="Center" TextAlignment="Right" />
     </Grid>
 
+    <!-- DJ mic → the room speaker (game output), only while no song runs; shown once a DJ mic is chosen in Audio Input.
+         Red while live: a hot mic must be obvious. -->
+    <Grid ColumnDefinitions="Auto,*,44" DataContext="{Binding DjMic}" x:DataType="vm:DjMicViewModel" IsVisible="{Binding HasMic}">
+      <!-- −4 / +4: the 28 px button's icon centred under the 20 px headphones icon above, the fader where that one starts. -->
+      <Button Classes="sidebar small" Margin="-4,0,4,0" Classes.live="{Binding IsOn}" Command="{Binding ToggleCommand}" IsEnabled="{Binding CanToggle}"
+              ToolTip.Tip="{Binding ToggleTip}" ToolTip.ShowOnDisabled="True">
+        <Button.Styles>
+          <Style Selector="Button.live c|Icon"><Setter Property="Foreground" Value="{DynamicResource BrushError}" /></Style>
+        </Button.Styles>
+        <Panel>
+          <c:Icon Glyph="{Binding Glyph}" FontSize="{StaticResource IconMd}" IsVisible="{Binding !IsConnecting}" />
+          <c:Spinner IsVisible="{Binding IsConnecting}" />
+        </Panel>
+      </Button>
+      <c:MeterFader Grid.Column="1" Minimum="0" Maximum="1" ResetValue="0.8" Value="{Binding Volume}" Level="{Binding VolumeLevel}"
+                    MinDb="-70" MaxDb="0" WarnDb="-14" ClipDb="-7" VerticalAlignment="Center" ToolTip.Tip="{l:T dj_mic.volume_tip}" />
+      <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Volume, StringFormat='{}{0:P0}'}" VerticalAlignment="Center" TextAlignment="Right" />
+    </Grid>
+
   </StackPanel>
   </StackPanel>
 </UserControl>

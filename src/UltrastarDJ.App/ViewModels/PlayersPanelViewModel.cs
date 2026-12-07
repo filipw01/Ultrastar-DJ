@@ -37,8 +37,9 @@ public sealed partial class PlayersPanelViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private bool _testing;
     [ObservableProperty] private string _status = "";
 
-    public PlayersPanelViewModel(AudioInputService audio, PlayersService players, OutputsService outputs, ILogger<PlayersPanelViewModel> log)
+    public PlayersPanelViewModel(AudioInputService audio, PlayersService players, OutputsService outputs, DjMicViewModel djMic, ILogger<PlayersPanelViewModel> log)
     {
+        DjMic = djMic;
         _audio = audio;
         _players = players;
         _outputs = outputs;
@@ -57,6 +58,9 @@ public sealed partial class PlayersPanelViewModel : ViewModelBase, IDisposable
     }
 
     public ObservableCollection<PlayerCardViewModel> Players { get; }
+
+    /// <summary>The DJ mic card below the players.</summary>
+    public DjMicViewModel DjMic { get; }
     // Every input once; each card shows its own copy with the inputs other players use marked (RefreshCardOptions).
     private readonly List<MicOption> _baseOptions = [];
 
@@ -101,6 +105,7 @@ public sealed partial class PlayersPanelViewModel : ViewModelBase, IDisposable
         }
 
         RefreshCardOptions();
+        DjMic.RebuildOptions(_baseOptions);
     }
 
     /// <summary>Rebuilds every card's list: inputs another player uses (same side, or Mono on either) are disabled.</summary>
@@ -118,6 +123,7 @@ public sealed partial class PlayersPanelViewModel : ViewModelBase, IDisposable
     /// <summary>The panel closed (✕, click outside, other panel): no mic stays open in the background.</summary>
     public void StopTests()
     {
+        DjMic.StopTest();
         if (_tested.Count > 0)
         {
             _tested.Clear();

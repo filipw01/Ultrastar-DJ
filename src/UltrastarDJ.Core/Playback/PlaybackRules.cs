@@ -28,6 +28,9 @@ public static class PlaybackRules
     public static bool CanResume(PlaybackState s) => s == PlaybackState.Paused;
     public static bool CanStop(PlaybackState s) => s is PlaybackState.Countdown or PlaybackState.Playing or PlaybackState.Paused;
 
+    /// <summary>The DJ mic is heard only while no song runs (from the countdown on, the singers' mics have the speaker).</summary>
+    public static bool DjMicAllowed(PlaybackState s) => !CanStop(s);
+
     /// <summary>Pause only once the song plays — during the countdown the button still shows play (disabled).</summary>
     public static PlayButton PlayButtonFor(PlaybackState s) => s switch
     {

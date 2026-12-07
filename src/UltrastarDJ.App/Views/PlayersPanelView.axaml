@@ -105,6 +105,50 @@
 
     <ItemsControl ItemsSource="{Binding Players}" ItemTemplate="{StaticResource PlayerCard}" />
 
+    <!-- DJ mic: announcements on the game output while no song runs. Same faders as a player (gain + gate, mix);
+         Test here and the mic button under the preview player switch the same mic; one switched on by Test goes off
+         with the panel. -->
+    <Border Classes="card" Padding="12" DataContext="{Binding DjMic}" x:DataType="vm:DjMicViewModel">
+      <StackPanel Spacing="{StaticResource Space2}">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <c:Icon Glyph="campaign" FontSize="{StaticResource IconMd}" VerticalAlignment="Center" />
+          <TextBlock Classes="title" Text="{l:T dj_mic.title}" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <Grid ColumnDefinitions="*,Auto">
+          <ComboBox ItemsSource="{Binding MicOptions}" SelectedItem="{Binding SelectedMic}" HorizontalAlignment="Stretch" />
+          <Button Grid.Column="1" Classes="tonal" Margin="8,0,0,0" Padding="12,4" Command="{Binding TestCommand}"
+                  IsEnabled="{Binding CanToggle}" Classes.go="{Binding !IsOn}" Classes.stop="{Binding IsOn}"
+                  ToolTip.Tip="{Binding TestTip}" ToolTip.ShowOnDisabled="True">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <c:Icon Glyph="{Binding IsOn, Converter={x:Static vm:PlayerConverters.TestGlyph}}" FontSize="{StaticResource IconSm}" />
+              <TextBlock Text="{l:Pick IsOn, True=audio_input.stop, False=audio_input.test}" FontSize="{StaticResource TextSm}" />
+            </StackPanel>
+          </Button>
+        </Grid>
+
+        <Grid ColumnDefinitions="52,*,60" RowDefinitions="Auto,Auto" RowSpacing="{StaticResource Space1}">
+          <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="GAIN" VerticalAlignment="Top" Margin="0,9,0,0"
+                     ToolTip.Tip="{l:T audio_input.gain_gate_tip}" />
+          <c:MeterFader Grid.Row="0" Grid.Column="1" Minimum="-40" Maximum="20" ResetValue="-2" Value="{Binding InputGainDb}" Level="{Binding Level}"
+                        MinDb="-70" MaxDb="0" WarnDb="-14" ClipDb="-7"
+                        ShowGate="True" GateDb="{Binding GateDb}" GateMinDb="-70" GateMaxDb="-20" GateResetDb="-50"
+                        ToolTip.Tip="{l:T audio_input.gain_gate_tip}" />
+          <StackPanel Grid.Row="0" Grid.Column="2" VerticalAlignment="Top">
+            <TextBlock Classes="muted" Text="{Binding GainText}" TextAlignment="Right" Margin="0,5,0,0" />
+            <TextBlock Classes="muted" FontSize="{StaticResource TextXs}" Text="{Binding GateText}" TextAlignment="Right" />
+          </StackPanel>
+
+          <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="MIX" VerticalAlignment="Center" ToolTip.Tip="{l:T dj_mic.volume_tip}" />
+          <c:MeterFader Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="1" ResetValue="0.8" Value="{Binding Volume}" Level="{Binding VolumeLevel}"
+                        MinDb="-70" MaxDb="0" WarnDb="-14" ClipDb="-7" ToolTip.Tip="{l:T dj_mic.volume_tip}" />
+          <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" Text="{Binding Volume, StringFormat='{}{0:P0}'}" VerticalAlignment="Center" TextAlignment="Right" />
+        </Grid>
+
+        <TextBlock Classes="muted" FontSize="{StaticResource TextXs}" TextWrapping="Wrap" Text="{l:T dj_mic.hint}" />
+      </StackPanel>
+    </Border>
+
     <TextBlock Classes="muted" FontSize="{StaticResource TextXs}" TextWrapping="Wrap" Text="{Binding Status}"
                IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
   </StackPanel>

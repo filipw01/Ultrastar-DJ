@@ -264,6 +264,24 @@ presence, the rules are in `Core.Players.MicPresence` (tested).
 - **Mic test is per player card** (Test / Stop); tested mics are one set opened together (L/R of one dongle share a
   stream); the monitor follows the tested mics. Closing the Audio Input panel (any way) stops all tests.
 
+## DJ mic
+
+For announcements (GitHub #7): one input, heard on the game output while **no song runs** — idle, loaded, "Get
+ready", score screen (`PlaybackRules.DjMicAllowed`, tested). For small setups; with a mixing desk the DJ's mic goes
+into the desk as usual.
+
+- **Setup:** Audio Input, "DJ mic" card below the players: any input (also one a player sings on — never open at the
+  same time), GAIN + GATE and MIX as on a player card (`DjMicConfig`, settings `dj-mic`). A USB headset is ideal:
+  close to the mouth, so the speaker does not howl back.
+- **Use:** under the preview player's fader, once a DJ mic is chosen: mic button (red while live, spinner while
+  connecting) and the volume fader, its meter showing what the speaker gets. The card's Test / Stop is the same
+  switch; a mic switched on by Test goes off with the panel, one already on from the DJ window stays on.
+- **Always starts off**: at app start, and a song (from the countdown) switches it off; it stays off afterwards.
+- `DjMicService` has its own `MicEngine` + `MonitorMixer` (player slot 0), so the singers' streams are untouched.
+  Open only while on (an open stream stops the plug/unplug poll), opened off the UI thread (a slow device answers
+  after seconds — "Mic plug / unplug"). Not answering, cannot open, game output missing or the mic lost: a toast,
+  and it is off. Another game output switches it off.
+
 ## Scoring (`Core.ScoreEngine`)
 
 Runs on the 60 Hz `GameTick` (throttle beat evaluation to **once per beat**, not per tick — at 480 beats/min

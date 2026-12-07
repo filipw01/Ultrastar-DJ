@@ -48,8 +48,9 @@ public sealed partial class PreviewViewModel : ViewModelBase, IDisposable
     public double MeterLevel => Level * VolumeCurve.MpvAmplitude(Gain);
 
     public PreviewViewModel(MediaService media, OutputsService outputs, SongResolver resolver, QueueViewModel queue, NowPlayingViewModel nowPlaying,
-        NotificationService notifications, ThumbnailService thumbnails, LoadFailureService failures, YtDlpService ytDlp, ILogger<PreviewViewModel> log)
+        NotificationService notifications, ThumbnailService thumbnails, LoadFailureService failures, YtDlpService ytDlp, DjMicViewModel djMic, ILogger<PreviewViewModel> log)
     {
+        DjMic = djMic;
         _ytDlp = ytDlp;
         _failures = failures;
         _thumbnails = thumbnails;
@@ -73,6 +74,9 @@ public sealed partial class PreviewViewModel : ViewModelBase, IDisposable
     }
 
     public FrameBus Frames => _media.Preview.Frames;
+
+    /// <summary>The DJ mic row under the preview fader.</summary>
+    public DjMicViewModel DjMic { get; }
     public bool HasSong => Song is not null;
     /// <summary>The still picture lies under the video, which stays transparent until its first frame.</summary>
     public bool ShowCover => HasSong && Cover is not null;
