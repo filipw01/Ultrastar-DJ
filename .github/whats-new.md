@@ -1,7 +1,2 @@
-- Fewer YouTube requests: each song is looked up once and reused, so YouTube's "not a bot" pause comes much later at long parties.
-- If YouTube pauses anyway, the app explains it once, waits a few minutes before asking again, and your own songs keep playing.
-- The queue and waiting guest requests survive a restart or crash, with the guests' names.
-- Guests' phones say when the songbook is paused, when the public link has ended, and when the app was restarted.
-- The party PIN stays as you set it, also with the public link.
-- The update dialog now shows what's new.
-- A wireless mic that doesn't answer (switched off, or held by a sound app) no longer freezes the app: you get a short message, and the song plays without it.
+- New: a DJ mic for announcements. Choose any mic under Audio Input (a USB headset works great), then switch it on under the preview player: you are heard on the game speaker, for example on the "Get ready" screen to call the next singers.
+- The DJ mic only works while no song is playing, and it is always off when the app starts and when a song begins, so it never goes live by surprise.
