@@ -285,7 +285,7 @@ public sealed class GameOverlayControl : Control
         }
 
         int rows = NoteLaneGeometry.RowCount(playersOnScreen);
-        PhraseCache cache = GetPhraseCache(player.Id, line, rows);
+        PhraseCache cache = GetPhraseCache(player.Id, line, rows, scene.Session.Mode);
         double rowH = lane.Height / rows;
         // Prototype sizes: ≤ 2 players per beamer 16 rows, bars ≥ 40 px, radius 8; 3–4 players 12 rows, ≥ 28 px, radius 4.
         double barH = Math.Max(rowH * 0.8, playersOnScreen <= 2 ? 40 : 28);
@@ -724,9 +724,9 @@ public sealed class GameOverlayControl : Control
         _shownLine[playerId] = line;
     }
 
-    private PhraseCache GetPhraseCache(int playerId, LyricLine line, int rows)
+    private PhraseCache GetPhraseCache(int playerId, LyricLine line, int rows, PlaybackMode mode)
     {
-        if (_phraseCache.TryGetValue(playerId, out PhraseCache? c) && ReferenceEquals(c.Line, line) && c.Rows == rows)
+        if (_phraseCache.TryGetValue(playerId, out PhraseCache? c) && ReferenceEquals(c.Line, line) && c.Rows == rows && c.Mode == mode)
         {
             return c;
         }
@@ -734,19 +734,21 @@ public sealed class GameOverlayControl : Control
         double avg = NoteLaneGeometry.AveragePitch(line);
         double phraseStart = line.FirstNoteBeat;
         double phraseBeats = Math.Max(1, line.EndBeat - phraseStart);
+        string[] syllables = MaskSyllables(line, mode);
         List<NoteBox> boxes = [];
-        foreach (Note n in line.Notes)
+        for (int i = 0; i < line.Notes.Count; i++)
         {
+            Note n = line.Notes[i];
             (double x, double w) = NoteLaneGeometry.NoteSpan(n, line);
             // One text per colour, built once: changing a FormattedText's brush makes Avalonia lay it out again, and
             // per frame that piled up font faces until macOS killed the app (see ScoreEffects).
-            bool labelled = n.LengthBeats >= 2 && n.Syllable.Trim().Length > 0;
-            FormattedText? label = labelled ? SyllableText(n.Syllable.Trim(), Brushes.White) : null;
-            FormattedText? shadow = labelled ? SyllableText(n.Syllable.Trim(), SyllableShadow) : null;
+            bool labelled = mode != PlaybackMode.NoLyrics && n.LengthBeats >= 2 && syllables[i].Trim().Length > 0;
+            FormattedText? label = labelled ? SyllableText(syllables[i].Trim(), Brushes.White) : null;
+            FormattedText? shadow = labelled ? SyllableText(syllables[i].Trim(), SyllableShadow) : null;
             boxes.Add(new NoteBox(n, x, w, NoteLaneGeometry.PitchToRow(n.UsPitch, avg, rows), label, shadow));
         }
 
-        PhraseCache cache = new(line, rows, avg, phraseStart, phraseBeats, boxes);
+        PhraseCache cache = new(line, rows, avg, phraseStart, phraseBeats, boxes, mode);
         _phraseCache[playerId] = cache;
         return cache;
     }
@@ -756,7 +758,7 @@ public sealed class GameOverlayControl : Control
     // sweep: colour of the sung part of a syllable — the first player's, or the lead-in blue without players.
     // Texts of the current lyric line, built once per line and size — not per frame (each frame's garbage costs GC
     // pauses, and a GC pause stalls the audio callbacks on the same CoreAudio thread → crackling).
-    private sealed record LyricsCache(LyricLine Line, double Size, IBrush Sweep, FormattedText[] Parts, FormattedText[] Swept, double Total, FormattedText? Next);
+    private sealed record LyricsCache(LyricLine Line, double Size, IBrush Sweep, FormattedText[] Parts, FormattedText[] Swept, double Total, FormattedText? Next, PlaybackMode Mode);
     private LyricsCache? _lyrics;
     private LyricsCache? _lyricsA;
     private LyricsCache? _lyricsB;
@@ -773,6 +775,11 @@ public sealed class GameOverlayControl : Control
     /// </summary>
     private IBrush DrawVoices(DrawingContext ctx, Rect area, GameScene scene, double beat, double pos, double mainSize, double nextSize)
     {
+        if (scene.Session.Mode == PlaybackMode.NoLyrics)
+        {
+            return LeadIn;
+        }
+
         _voices.Clear();
         foreach (ScenePlayer p in scene.Players)
         {
@@ -800,7 +807,7 @@ public sealed class GameOverlayControl : Control
         Song song = scene.Session.Song;
         if (_voices.Count == 1)
         {
-            DrawLyrics(ctx, area, _voices[0].Track, song, _voices[0].Sweep, beat, pos, mainSize, nextSize, ref _lyrics);
+            DrawLyrics(ctx, area, _voices[0].Track, song, _voices[0].Sweep, beat, pos, mainSize, nextSize, scene.Session.Mode, ref _lyrics);
             return _voices[0].Sweep;
         }
 
@@ -814,15 +821,15 @@ public sealed class GameOverlayControl : Control
             // Both sing: two lines in the same strip (it keeps its height), a bit smaller, no preview.
             double size = mainSize * 0.75;
             double bottom = area.Bottom - AboveBar;
-            DrawLyrics(ctx, area, a.Track, song, a.Sweep, beat, pos, size, nextSize, ref _lyricsA, bottom - size * 2.7);
-            DrawLyrics(ctx, area, b.Track, song, b.Sweep, beat, pos, size, nextSize, ref _lyricsB, bottom - size * 1.35);
+            DrawLyrics(ctx, area, a.Track, song, a.Sweep, beat, pos, size, nextSize, scene.Session.Mode, ref _lyricsA, bottom - size * 2.7);
+            DrawLyrics(ctx, area, b.Track, song, b.Sweep, beat, pos, size, nextSize, scene.Session.Mode, ref _lyricsB, bottom - size * 1.35);
             return a.Sweep;
         }
 
         // One voice on — or none: the one whose next phrase comes first.
         bool showA = lineA is not null || (lineB is null && FirstNoteAfter(a.Track, beat) <= FirstNoteAfter(b.Track, beat));
         (NoteTrack Track, IBrush Sweep) v = showA ? a : b;
-        DrawLyrics(ctx, area, v.Track, song, v.Sweep, beat, pos, mainSize, nextSize, ref _lyrics);
+        DrawLyrics(ctx, area, v.Track, song, v.Sweep, beat, pos, mainSize, nextSize, scene.Session.Mode, ref _lyrics);
         return v.Sweep;
     }
 
@@ -842,7 +849,7 @@ public sealed class GameOverlayControl : Control
     // cache: the slot this line is cached in (single voice, or voice 1 / voice 2 of a duet). top: where the line goes —
     // null = the normal layout (line above its preview, anchored to the bar); set = a duet line, without preview.
     private static void DrawLyrics(DrawingContext ctx, Rect area, NoteTrack track, Song song, IBrush sweep, double beat, double pos,
-        double mainSize, double nextSize, ref LyricsCache? cache, double? top = null)
+        double mainSize, double nextSize, PlaybackMode mode, ref LyricsCache? cache, double? top = null)
     {
         LyricLine? line = NoteLaneGeometry.ActiveLine(track, beat);
         if (line is null)
@@ -850,9 +857,9 @@ public sealed class GameOverlayControl : Control
             return;
         }
 
-        LyricsCache c = cache is { } cached && ReferenceEquals(cached.Line, line) && cached.Size == mainSize && ReferenceEquals(cached.Sweep, sweep)
+        LyricsCache c = cache is { } cached && ReferenceEquals(cached.Line, line) && cached.Size == mainSize && ReferenceEquals(cached.Sweep, sweep) && cached.Mode == mode
             ? cached
-            : (cache = BuildLyrics(track, line, mainSize, nextSize, sweep));
+            : (cache = BuildLyrics(track, line, mainSize, nextSize, sweep, mode));
 
         // Anchored to the bottom: the next phrase ends just above the progress bar, the current line above it.
         double y = top ?? area.Bottom - AboveBar - nextSize * 1.3 - mainSize * 1.35;
@@ -891,16 +898,17 @@ public sealed class GameOverlayControl : Control
         }
     }
 
-    private static LyricsCache BuildLyrics(NoteTrack track, LyricLine line, double mainSize, double nextSize, IBrush sweep)
+    private static LyricsCache BuildLyrics(NoteTrack track, LyricLine line, double mainSize, double nextSize, IBrush sweep, PlaybackMode mode)
     {
         // White and swept copy of every syllable, built once per line (never re-coloured while drawing).
         FormattedText[] parts = new FormattedText[line.Notes.Count];
         FormattedText[] swept = new FormattedText[line.Notes.Count];
         double total = 0;
+        string[] syllables = MaskSyllables(line, mode);
         for (int i = 0; i < parts.Length; i++)
         {
-            parts[i] = new FormattedText(line.Notes[i].Syllable, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Bold, mainSize, LyricsText);
-            swept[i] = new FormattedText(line.Notes[i].Syllable, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Bold, mainSize, sweep);
+            parts[i] = new FormattedText(syllables[i], System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Bold, mainSize, LyricsText);
+            swept[i] = new FormattedText(syllables[i], System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Bold, mainSize, sweep);
             total += parts[i].WidthIncludingTrailingWhitespace;
         }
 
@@ -916,13 +924,68 @@ public sealed class GameOverlayControl : Control
 
         FormattedText? next = nextLine is null
             ? null
-            : new FormattedText(string.Concat(nextLine.Notes.Select(n => n.Syllable)), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Regular, nextSize, LyricsNext);
-        return new LyricsCache(line, mainSize, sweep, parts, swept, total, next);
+            : new FormattedText(string.Concat(MaskSyllables(nextLine, mode)), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Regular, nextSize, LyricsNext);
+        return new LyricsCache(line, mainSize, sweep, parts, swept, total, next, mode);
+    }
+
+    private static string[] MaskSyllables(LyricLine line, PlaybackMode mode)
+    {
+        string[] result = [.. line.Notes.Select(n => n.Syllable)];
+        if (mode is not (PlaybackMode.FirstWord or PlaybackMode.WordBlackout) || result.Length == 0)
+        {
+            return result;
+        }
+
+        List<int[]> chars = new(result.Length);
+        int word = -1;
+        bool inWord = false;
+        for (int i = 0; i < result.Length; i++)
+        {
+            int[] charWords = new int[result[i].Length];
+            for (int j = 0; j < result[i].Length; j++)
+            {
+                char ch = result[i][j];
+                if (char.IsWhiteSpace(ch))
+                {
+                    inWord = false;
+                }
+                else if (!inWord)
+                {
+                    word++;
+                    inWord = true;
+                }
+
+                charWords[j] = Math.Max(0, word);
+            }
+
+            chars.Add(charWords);
+        }
+
+        int lastWord = Math.Max(0, word);
+        for (int i = 0; i < result.Length; i++)
+        {
+            char[] syllable = result[i].ToCharArray();
+            for (int j = 0; j < syllable.Length; j++)
+            {
+                int wordIndex = chars[i][j];
+                bool hide = !char.IsWhiteSpace(syllable[j]) && (mode == PlaybackMode.FirstWord
+                    ? wordIndex > 0
+                    : wordIndex == 2 || wordIndex == lastWord);
+                if (hide)
+                {
+                    syllable[j] = '█';
+                }
+            }
+
+            result[i] = new string(syllable);
+        }
+
+        return result;
     }
 
     private static FormattedText SyllableText(string text, IBrush brush)
         => new(text, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Regular, 16, brush);
 
     private sealed record NoteBox(Note Note, double X, double Width, int Row, FormattedText? Label, FormattedText? Shadow);
-    private sealed record PhraseCache(LyricLine Line, int Rows, double AvgPitch, double PhraseStart, double PhraseBeats, IReadOnlyList<NoteBox> Boxes);
+    private sealed record PhraseCache(LyricLine Line, int Rows, double AvgPitch, double PhraseStart, double PhraseBeats, IReadOnlyList<NoteBox> Boxes, PlaybackMode Mode);
 }

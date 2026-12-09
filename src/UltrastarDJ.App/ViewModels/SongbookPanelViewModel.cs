@@ -23,6 +23,7 @@ public sealed partial class SongbookPanelViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private bool _requestsOpen;
     [ObservableProperty] private string _connectVia = WifiChoice;
     [ObservableProperty] private string _publicUrl = "";
+    [ObservableProperty] private string _qrUrl = "";
     [ObservableProperty] private string _publicStatus = "";
     [ObservableProperty] private string _pin = "";
     [ObservableProperty] private string _port = "";
@@ -50,6 +51,7 @@ public sealed partial class SongbookPanelViewModel : ViewModelBase, IDisposable
         Urls = IsRunning ? string.Join("\n", _songbook.Urls()) : "";
         ConnectVia = _songbook.PublicLink ? PublicChoice : WifiChoice;
         PublicUrl = _songbook.PublicUrl ?? "";
+        QrUrl = _songbook.GuestUrl() ?? "";
         PublicStatus = _songbook.PublicStatus;
         _loading = false;
     }

@@ -136,7 +136,8 @@ Details: `03-game-engine.md`.
 ### `UltrastarDJ.Infrastructure`
 - `SqliteSongRepository`, `SqliteUsdbCatalog`, `JsonSettingsStore`.
 - `UsdbClient` (login, catalog paging with progress, song txt).
-- `SongbookServer` (Kestrel) + static mobile page.
+- `SongbookServer` (Kestrel) + static guest and DJ phone pages. The DJ page uses the Songbook PIN when enabled,
+  allows open access on local Wi-Fi when it is off, and is disabled in public tunnel mode.
 - `SidecarLocator` (finds `yt-dlp`, `ffmpeg` in `natives/` or app bundle).
 - `LocalFolderScanner`, `SourceAvailabilityWatcher`.
 
@@ -168,6 +169,7 @@ Details: `04-ui.md`.
 | Selected preview song | `PreviewViewModel` | |
 | Queue | `Core.SongQueue` (singleton service) | |
 | Playback status (idle/loaded/preview/countdown/playing/paused) | `PlaybackService` in `App` (thin orchestrator over `Media` + `Audio`) | single source of truth; beamers observe it |
+| Singers for the current and next song | `PlaybackService` in `App` | selected phone-side choice carries forward during this app session; stale choices reset to all available singers |
 | Players config, displays config, outputs config, settings | `JsonSettingsStore`-backed services | |
 | Live game state (positions, sung beats, scores) | `GameSession` (per song, created by `PlaybackService`) | beamers subscribe to its messages |
 

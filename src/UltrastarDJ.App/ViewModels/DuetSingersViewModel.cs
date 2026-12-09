@@ -29,8 +29,7 @@ public sealed partial class DuetSingerRow : ObservableObject
     public string Name { get; }
     public string ColorKey => $"BrushPlayer{PlayerId}";
 
-    // On: this player takes the voice (from whoever had it). Off again (clicked while on): nobody sings it from here —
-    // with one voice left, that player sings both. Neither on = sits out.
+    // Multiple players may share a voice. With one player selected, they sing both voices. Neither on = sits out.
     public bool IsVoice1 { get => Voice == 0; set => Set(0, value); }
     public bool IsVoice2 { get => Voice == 1; set => Set(1, value); }
 
@@ -52,8 +51,8 @@ public sealed record DuetDisplaySection(string Title, IReadOnlyList<DuetSingerRo
 
 /// <summary>
 /// The popup when a duet is loaded: per open display, its players (with a mic), each singing voice 1, voice 2 or
-/// sitting out. Each voice has exactly one singer — giving a voice to one player takes it from whoever had it. Nobody
-/// is moved between displays (that stays in Game Displays). Starts with the current pick (the first two set up).
+/// sitting out. Multiple players may share a voice. Nobody is moved between displays (that stays in Game Displays).
+/// Starts with the current pick (the first two set up).
 /// </summary>
 public sealed partial class DuetSingersViewModel : ObservableObject
 {
@@ -69,6 +68,7 @@ public sealed partial class DuetSingersViewModel : ObservableObject
         _playback = playback;
         _close = close;
         IReadOnlyList<(int PlayerId, int Voice)> now = playback.Singers();
+        HashSet<int> active = playback.ActivePlayers().Select(p => p.Id).ToHashSet();
         // Singing both voices shows as voice 1 only: one voice picked = that player sings both.
         int VoiceOf(int id) => now.FirstOrDefault(s => s.PlayerId == id) is { PlayerId: > 0 } s
             ? (s.Voice == DuetVoices.BothVoices ? 0 : s.Voice)
@@ -84,7 +84,7 @@ public sealed partial class DuetSingersViewModel : ObservableObject
             }
 
             IReadOnlyList<int> assigned = displays.PlayersOn(id);
-            List<DuetSingerRow> rows = [.. players.All.Where(p => p.Mic is not null && assigned.Contains(p.Id))
+            List<DuetSingerRow> rows = [.. players.All.Where(p => p.Mic is not null && assigned.Contains(p.Id) && active.Contains(p.Id))
                 .Select(p => new DuetSingerRow(p.Id, p.Name, VoiceOf(p.Id), this))];
             if (rows.Count > 0)
             {
@@ -118,17 +118,9 @@ public sealed partial class DuetSingersViewModel : ObservableObject
         ? L.F("duet.only_one_player", r.Name)
         : "";
 
-    /// <summary>A voice goes to one player only: whoever had it sits out.</summary>
+    /// <summary>Assigns this player to one voice; other players may share that voice.</summary>
     internal void Give(DuetSingerRow row, int voice)
     {
-        if (voice != DuetSingerRow.Out)
-        {
-            foreach (DuetSingerRow other in Rows.Where(r => r != row && r.Voice == voice))
-            {
-                other.Voice = DuetSingerRow.Out;
-            }
-        }
-
         row.Voice = voice;
         OnPropertyChanged(nameof(IsComplete));
         OnPropertyChanged(nameof(BothVoicesHint));
@@ -147,15 +139,16 @@ public sealed partial class DuetSingersViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(IsComplete))]
     private void Ok()
     {
-        DuetSingerRow? a = Rows.FirstOrDefault(r => r.Voice == 0);
-        DuetSingerRow? b = Rows.FirstOrDefault(r => r.Voice == 1);
-        if (a is not null && b is not null)
+        int[] voice1 = [.. Rows.Where(r => r.Voice == 0).Select(r => r.PlayerId)];
+        int[] voice2 = [.. Rows.Where(r => r.Voice == 1).Select(r => r.PlayerId)];
+        int[] selected = [.. voice1, .. voice2];
+        if (selected.Length > 1)
         {
-            _playback.SetDuetChoice(new DuetChoice(a.PlayerId, b.PlayerId));
+            _playback.SetDuetChoice(new DuetChoice(voice1, voice2));
         }
-        else if ((a ?? b) is { } only)
+        else if (selected.Length == 1)
         {
-            _playback.SetDuetChoice(DuetChoice.Solo(only.PlayerId));
+            _playback.SetDuetChoice(DuetChoice.Solo(selected[0]));
         }
 
         _close(true);

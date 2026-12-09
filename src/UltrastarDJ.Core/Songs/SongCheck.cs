@@ -23,7 +23,8 @@ public static class SongCheck
             }
         }
 
-        Missing(Text.T("check.audio_file", "Audio file"), song.AudioPath);
+        Missing(Text.T("check.audio_file", "Audio file"), song.VocalsPath ?? song.AudioPath);
+        Missing(Text.T("dj.instrumental", "Instrumental"), song.InstrumentalPath);
         Missing(Text.T("check.video_file", "Video file"), song.VideoPath);
         Missing(Text.T("check.cover", "Cover"), song.CoverPath);
         Missing(Text.T("check.background", "Background"), song.BackgroundPath);

@@ -11,7 +11,7 @@ namespace UltrastarDJ.Core.Songbook;
 /// <param name="Stars">USDB popularity 1–4, 0 = not rated (local songs, few views).</param>
 /// <param name="Usdb">From the USDB catalog (played from YouTube).</param>
 /// <param name="YouTubeId">Known for local songs with a YouTube link; USDB songs fetch theirs on demand.</param>
-/// <param name="Duet">Two voices — guests see that it needs two singers.</param>
+/// <param name="Duet">Two voices — guests see that the song has two vocal parts.</param>
 public sealed record SongbookEntry(string Id, string Title, string Artist, int Year, int[] Languages, int[] Genres, int Stars, bool Usdb, string? YouTubeId,
     bool Duet = false);
 

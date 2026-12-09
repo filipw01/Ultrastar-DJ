@@ -22,13 +22,19 @@ public sealed class MediaChannel : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     private IMediaPlayer? _audio;
+    private IMediaPlayer? _secondaryAudio;
     private IMediaPlayer? _visual;
     // Asked for the device list while no song is loaded; kept, not rebuilt per call (it was every 3 s — a whole mpv
     // start and stop each time, minutes of stalls on slow PCs). mpv's hot-plug keeps its list current.
     private IMediaPlayer? _probe;
     private readonly Lock _probeLock = new();
     private ClockFollower? _follower;
+    private ClockFollower? _secondaryFollower;
     private MediaGameClock? _clock;
+    private AudioTrackKind _audioTrack;
+    private AudioTrackKind? _secondaryAudioTrack;
+    private double _vocalsGain = 1;
+    private double _instrumentalGain;
     private string _deviceId = AudioOutputDevice.Auto.Id;
     private double _gain = 1.0;
     private bool _disposed;
@@ -68,6 +74,17 @@ public sealed class MediaChannel : IAsyncDisposable
         }
     }
     public double LevelRms => _audio?.LevelRms ?? 0;
+    public bool HasSeparateTrackMix => _secondaryAudio is not null;
+    public double VocalsGain
+    {
+        get => _vocalsGain;
+        set { _vocalsGain = Math.Clamp(value, 0, 1); ApplyTrackVolumes(); }
+    }
+    public double InstrumentalGain
+    {
+        get => _instrumentalGain;
+        set { _instrumentalGain = Math.Clamp(value, 0, 1); ApplyTrackVolumes(); }
+    }
     public double VisualDriftSec => _follower?.LastDriftSec ?? 0;
 
     public event Action<MediaState>? StateChanged;
@@ -84,6 +101,10 @@ public sealed class MediaChannel : IAsyncDisposable
             if (_audio is not null)
             {
                 _audio.AudioDevice = _deviceId;
+            }
+            if (_secondaryAudio is not null)
+            {
+                _secondaryAudio.AudioDevice = _deviceId;
             }
 
             _log.LogInformation("{Channel}: output device → {Device}", Kind, _deviceId);
@@ -102,6 +123,7 @@ public sealed class MediaChannel : IAsyncDisposable
         ChannelOffset = Math.Clamp(channelOffset, 0, DeviceChannels - 2);
         DeviceId = deviceId;
         _audio?.SetChannelRouting(DeviceChannels, ChannelOffset);
+        _secondaryAudio?.SetChannelRouting(DeviceChannels, ChannelOffset);
     }
 
     /// <summary>0..1 linear gain.</summary>
@@ -111,10 +133,7 @@ public sealed class MediaChannel : IAsyncDisposable
         set
         {
             _gain = Math.Clamp(value, 0, 1);
-            if (_audio is not null)
-            {
-                _audio.Volume = _gain;
-            }
+            ApplyTrackVolumes();
         }
     }
 
@@ -146,7 +165,11 @@ public sealed class MediaChannel : IAsyncDisposable
             _audio = _factory.Create($"{Kind}-audio", video: plan.AudioRoleHasVideo);
             _audio.AudioDevice = _deviceId;
             _audio.SetChannelRouting(DeviceChannels, ChannelOffset);
-            _audio.Volume = _gain;
+            _audioTrack = plan.AudioTrack;
+            _secondaryAudioTrack = plan.SecondaryAudioTrack;
+            _vocalsGain = plan.VocalsGain;
+            _instrumentalGain = plan.InstrumentalGain;
+            _audio.Volume = _gain * (plan.SecondaryAudio is null ? 1 : MpvVolumeForLinearMix(TrackGain(_audioTrack)));
             _audio.StateChanged += s => StateChanged?.Invoke(s);
             _audio.ErrorOccurred += e => ErrorOccurred?.Invoke(e);
             _audio.EndReached += () => EndReached?.Invoke();
@@ -154,6 +177,16 @@ public sealed class MediaChannel : IAsyncDisposable
 
             Task audioLoad = _audio.LoadAsync(plan.Audio.Source, plan.Audio.Options, ct);
             Task visualLoad = Task.CompletedTask;
+            Task secondaryLoad = Task.CompletedTask;
+
+            if (plan.SecondaryAudio is { } second && plan.SecondaryAudioTrack is { } secondTrack)
+            {
+                _secondaryAudio = _factory.Create($"{Kind}-audio-secondary", video: false);
+                _secondaryAudio.AudioDevice = _deviceId;
+                _secondaryAudio.SetChannelRouting(DeviceChannels, ChannelOffset);
+                _secondaryAudio.Volume = _gain * MpvVolumeForLinearMix(TrackGain(secondTrack));
+                secondaryLoad = _secondaryAudio.LoadAsync(second.Source, second.Options, ct);
+            }
 
             if (plan.Visual is not null)
             {
@@ -164,6 +197,21 @@ public sealed class MediaChannel : IAsyncDisposable
             }
 
             await audioLoad.ConfigureAwait(false);
+            if (_secondaryAudio is not null)
+            {
+                try
+                {
+                    await secondaryLoad.ConfigureAwait(false);
+                    _secondaryFollower = new ClockFollower(_secondaryAudio, _clock!, 0, _loggers.CreateLogger<ClockFollower>());
+                }
+                catch (MediaException ex)
+                {
+                    _log.LogWarning("{Channel}: secondary audio failed, continuing with the selected track only: {Error}", Kind, ex.Message);
+                    await DisposeSecondaryAudioAsync().ConfigureAwait(false);
+                    _secondaryAudioTrack = null;
+                    _audio.Volume = _gain;
+                }
+            }
             try
             {
                 await visualLoad.ConfigureAwait(false);
@@ -224,6 +272,7 @@ public sealed class MediaChannel : IAsyncDisposable
             _follower = null;
         }
 
+        await DisposeSecondaryAudioAsync().ConfigureAwait(false);
         await DisposeVisualAsync().ConfigureAwait(false);
         if (_audio is not null)
         {
@@ -241,6 +290,39 @@ public sealed class MediaChannel : IAsyncDisposable
         {
             await _visual.DisposeAsync().ConfigureAwait(false);
             _visual = null;
+        }
+    }
+
+    private double TrackGain(AudioTrackKind track) => track == AudioTrackKind.Vocals ? _vocalsGain : _instrumentalGain;
+
+    // mpv's software-volume curve is cubic. Invert it so these two DJ controls scale mix amplitude linearly.
+    private static double MpvVolumeForLinearMix(double gain) => Math.Cbrt(Math.Clamp(gain, 0, 1));
+
+    private void ApplyTrackVolumes()
+    {
+        if (_audio is not null)
+        {
+            _audio.Volume = _gain * (HasSeparateTrackMix ? MpvVolumeForLinearMix(TrackGain(_audioTrack)) : 1);
+        }
+
+        if (_secondaryAudio is not null && _secondaryAudioTrack is { } secondTrack)
+        {
+            _secondaryAudio.Volume = _gain * MpvVolumeForLinearMix(TrackGain(secondTrack));
+        }
+    }
+
+    private async Task DisposeSecondaryAudioAsync()
+    {
+        if (_secondaryFollower is not null)
+        {
+            await _secondaryFollower.DisposeAsync().ConfigureAwait(false);
+            _secondaryFollower = null;
+        }
+
+        if (_secondaryAudio is not null)
+        {
+            await _secondaryAudio.DisposeAsync().ConfigureAwait(false);
+            _secondaryAudio = null;
         }
     }
 

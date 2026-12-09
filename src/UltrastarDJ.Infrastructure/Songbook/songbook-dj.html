@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121218">
+<title>Ultrastar DJ — DJ</title>
+<style>
+  :root { --bg:#121218; --card:#1c1c26; --card2:#262633; --text:#ecebf3; --muted:#9a98ab; --accent:#c8b8ff; --accent-text:#1a1a24; --danger:#ff6b6b; --ok:#4ecb71; --request:#1f3a2a; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 -apple-system,"Segoe UI",Roboto,Inter,sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:var(--bg); padding:calc(env(safe-area-inset-top) + 12px) 14px 10px; border-bottom:1px solid #2a2a3a; }
+  h1 { margin:0; font-size:18px; display:flex; align-items:center; gap:9px; }
+  h1 a { color:var(--muted); font-size:13px; font-weight:400; margin-left:auto; }
+  main { padding:12px 14px calc(env(safe-area-inset-bottom) + 24px); max-width:760px; margin:auto; }
+  section { background:var(--card); border-radius:14px; padding:13px; margin-bottom:12px; }
+  h2 { font-size:12px; letter-spacing:.8px; text-transform:uppercase; color:var(--muted); margin:0 0 10px; }
+  .now { font-size:18px; font-weight:700; }
+  .artist,.sub { color:var(--muted); font-size:14px; }
+  .transport,.row,.chips,.controls { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .transport { margin-top:12px; }
+  .transport[hidden] { display:none; }
+  button { border:0; border-radius:10px; background:var(--card2); color:var(--text); padding:10px 12px; font-size:14px; font-weight:650; cursor:pointer; }
+  button.primary { background:var(--ok); color:#102016; }
+  button:disabled { opacity:.42; cursor:default; }
+  .row { padding:9px 0; border-top:1px solid #30303e; }
+  .row:first-of-type { border-top:0; }
+  .meta { flex:1; min-width:100px; }
+  .meta strong { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .meta small { display:block; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tiny { padding:7px 9px; font-size:12px; }
+  .search { display:flex; gap:8px; margin-bottom:10px; }
+  input[type=search] { width:100%; min-width:0; background:var(--card2); border:1px solid #39394a; color:var(--text); border-radius:10px; padding:11px 12px; font-size:16px; outline:none; }
+  input:focus { border-color:var(--accent); }
+  .chips > label { display:flex; align-items:center; gap:6px; background:var(--card2); border-radius:99px; padding:8px 11px; }
+  .chips input { accent-color:var(--accent); width:18px; height:18px; }
+  .player-card { width:100%; background:var(--card2); border-radius:12px; padding:9px 10px; }
+  .player-top { display:flex; align-items:center; gap:8px; }
+  .player-top label { display:flex; align-items:center; gap:7px; flex:1; }
+  .player-top input { accent-color:var(--accent); width:18px; height:18px; }
+  .player-mix { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:12px; margin-top:5px; }
+  .player-mix input { flex:1; accent-color:var(--accent); }
+  .player-voice { display:flex; align-items:center; gap:8px; margin-top:8px; font-size:12px; color:var(--muted); }
+  .player-voice select { flex:1; min-width:0; background:var(--card); color:var(--text); border:1px solid #39394a; border-radius:8px; padding:7px; }
+  .mix { display:grid; grid-template-columns:95px 1fr 44px; align-items:center; gap:9px; margin-top:10px; font-size:13px; }
+  .trackMix[hidden] { display:none; }
+  .mix input { width:100%; accent-color:var(--accent); }
+  .mix select { width:100%; min-width:0; background:var(--card); color:var(--text); border:1px solid #39394a; border-radius:8px; padding:7px; }
+  .mix output { color:var(--muted); text-align:right; }
+  .toggle { background:var(--card2); color:var(--text); }
+  .toggle.on { background:var(--request); }
+  .toggle.selected { background:var(--accent); color:var(--accent-text); }
+  .empty,.hint { color:var(--muted); font-size:14px; padding:8px 0; }
+  .toast { position:fixed; left:20px; right:20px; bottom:calc(env(safe-area-inset-bottom) + 18px); z-index:20; background:var(--card2); border:1px solid #44445a; border-radius:12px; padding:13px; text-align:center; opacity:0; pointer-events:none; transition:.2s; }
+  .toast.show { opacity:1; }
+  .toast.ok { border-color:#3a6a4b; background:var(--request); }
+  .overlay { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:24px; background:var(--bg); z-index:30; }
+  .overlay.visible { display:flex; }
+  .card { width:100%; max-width:340px; background:var(--card); border-radius:16px; padding:24px; text-align:center; }
+  .card h2 { font-size:18px; color:var(--text); }
+  .card p { color:var(--muted); font-size:14px; }
+  .card input { width:100%; background:var(--card2); color:var(--text); border:1px solid #39394a; border-radius:10px; padding:12px; text-align:center; font-size:24px; letter-spacing:9px; margin:4px 0 12px; }
+  .card button { width:100%; }
+  .error { color:var(--danger); min-height:20px; font-size:13px; margin-top:8px; }
+</style>
+</head>
+<body>
+<header><h1>🎛 <span data-t="dj.title">Mobile DJ</span><a href="/" data-t="guest.title">Songbook</a></h1></header>
+<main>
+  <section>
+    <h2 data-t="dj.now_playing">Now playing</h2>
+    <div class="now" id="nowTitle" data-t="game_player.no_song">No song loaded</div>
+    <div class="artist" id="nowArtist"></div>
+    <div class="sub" id="playbackStatus"></div>
+    <div class="transport">
+      <button id="play" class="primary" onclick="sendAction('play')" data-t="game_player.play">Play</button>
+      <button id="pause" onclick="sendAction('pause')" data-t="game_player.pause">Pause</button>
+      <button id="resume" onclick="sendAction('resume')" data-t="game_player.resume">Resume</button>
+      <button id="preview" onclick="sendAction('preview')" data-t="game_player.show_get_ready_screen">Get ready</button>
+      <button id="home" onclick="sendAction('home')" data-t="game_player.displays_start_view_song">Home</button>
+      <button id="stop" onclick="sendAction('stop')" data-t="game_player.stop_show_scores">Stop</button>
+      <button id="cancelLoad" onclick="sendAction('cancel-load')" data-t="player.cancel_loading" hidden>Cancel loading</button>
+    </div>
+    <label class="mix"><span data-t="dj.speed">Speed</span><input id="speed" type="range" min="0.5" max="2" step="0.05" onchange="sendAction('speed',{value:Number(this.value)})"><output id="speedValue"></output></label>
+    <label class="mix"><span data-t="dj.playback_mode">Playback mode</span><select id="playbackMode" onchange="sendAction('mode',{mode:this.value})">
+      <option value="normal" data-t="dj.mode_normal">Normal</option><option value="no-lyrics" data-t="dj.mode_no_lyrics">No lyrics</option>
+      <option value="first-word" data-t="dj.mode_first_word">First word</option><option value="word-blackout" data-t="dj.mode_word_blackout">Third and last word blackout</option>
+      <option value="speed-round" data-t="dj.mode_speed_round">Speed round (three 1×–2× ramps)</option>
+    </select></label>
+    <label class="mix"><span data-t="dj.game_volume">Game volume</span><input id="gain" type="range" min="0" max="1" step="0.01" onchange="sendAction('gain',{value:Number(this.value)})"><output id="gainValue"></output></label>
+    <div id="trackMix" class="trackMix" hidden>
+      <label class="mix"><span data-t="dj.vocals">Vocals</span><input id="vocalsGain" type="range" min="0" max="1" step="0.01" oninput="updateMixOutput(this)" onchange="sendAction('vocals-gain',{value:Number(this.value)})"><output></output></label>
+      <label class="mix"><span data-t="dj.instrumental">Instrumental</span><input id="instrumentalGain" type="range" min="0" max="1" step="0.01" oninput="updateMixOutput(this)" onchange="sendAction('instrumental-gain',{value:Number(this.value)})"><output></output></label>
+    </div>
+  </section>
+  <section>
+    <h2 data-t="dj.singers">Singers (kept for the next song)</h2>
+    <div class="chips" id="players"></div>
+  </section>
+  <section>
+    <div class="row" style="border:0;padding-top:0">
+      <h2 style="flex:1;margin:0" data-t="queue.requests_title">Requests</h2>
+      <button id="requestToggle" class="tiny" onclick="sendAction('requests',{open:!state.requestsOpen})"></button>
+    </div>
+    <div id="requests"></div>
+  </section>
+  <section>
+    <div class="row" style="border:0;padding-top:0">
+      <h2 style="flex:1;margin:0" data-t="queue.queue_title">Queue</h2>
+      <button class="tiny" id="loadNextButton" onclick="loadNext()" data-t="queue.load_next_tip">Load next</button>
+      <button class="tiny" id="clearQueueButton" onclick="sendAction('clear-queue')" data-t="queue.clear_queue">Clear queue</button>
+    </div>
+    <div id="queue"></div>
+  </section>
+  <section>
+    <h2 data-t="dj.library">Library</h2>
+    <div class="search"><input id="search" type="search" data-tp="guest.search" placeholder="Search title or artist" autocomplete="off"></div>
+    <div id="library"></div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+<div class="overlay visible" id="pinOverlay">
+  <div class="card">
+    <h2 data-t="songbook.party_pin">Party PIN</h2>
+    <p id="pinHelp" data-t="guest.pin_ask">Ask the DJ for the 4-digit PIN.</p>
+    <input id="pinInput" type="tel" inputmode="numeric" maxlength="4" autocomplete="one-time-code">
+    <button class="primary" onclick="submitPin()" data-t="guest.pin_join">Join the party</button>
+    <div class="error" id="pinError"></div>
+  </div>
+</div>
+<script>
+  var pin = sessionStorage.getItem('sb_pin') || '';
+  var T = {}, state = null, catalog = null, libraryVersion = 0, toastTimer = null, polling = false, playersSnapshot = '';
+  function t(key) { return T[key] || (key.indexOf('guest.') === 0 ? T[key.slice(6)] : null) || key; }
+  function esc(value) { return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function setText() {
+    document.querySelectorAll('[data-t]').forEach(function (el) { if (T[el.dataset.t]) el.textContent = T[el.dataset.t]; });
+    document.querySelectorAll('[data-tp]').forEach(function (el) { if (T[el.dataset.tp]) el.placeholder = T[el.dataset.tp]; });
+  }
+  async function loadTexts() {
+    try { var r = await fetch('/api/texts?lang=' + encodeURIComponent((navigator.languages || [navigator.language]).join(','))); if (r.ok) { var d = await r.json(); T = d.texts || {}; document.documentElement.lang = d.lang || 'en'; } }
+    catch (e) { /* Keep the English labels in the page while offline. */ }
+    setText();
+  }
+  function request(path, options) {
+    options = options || {}; options.headers = Object.assign({}, options.headers || {}, {'X-Pin':pin});
+    return fetch(path, options);
+  }
+  function toast(message, ok) {
+    var el = document.getElementById('toast'); el.textContent = message || ''; el.className = 'toast show' + (ok ? ' ok' : '');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.className = 'toast'; }, 2600);
+  }
+  async function verifyPin() {
+    var r = await request('/api/dj/verify-pin');
+    if (r.ok) { document.getElementById('pinOverlay').classList.remove('visible'); await refresh(); return true; }
+    document.getElementById('pinOverlay').classList.add('visible');
+    document.getElementById('pinError').textContent = r.status === 403 ? t('dj.pin_required') : (pin ? t('guest.pin_wrong') : '');
+    return false;
+  }
+  async function submitPin() {
+    pin = document.getElementById('pinInput').value.trim();
+    if (!/^\d{4}$/.test(pin)) { document.getElementById('pinError').textContent = t('guest.pin_wrong'); return; }
+    if (await verifyPin()) sessionStorage.setItem('sb_pin', pin);
+  }
+  async function refresh() {
+    if (polling) return; polling = true;
+    try {
+      var r = await request('/api/dj/state');
+      if (r.status === 401) { sessionStorage.removeItem('sb_pin'); document.getElementById('pinOverlay').classList.add('visible'); document.getElementById('pinError').textContent = t('guest.pin_wrong'); return; }
+      if (!r.ok) return;
+      state = await r.json(); renderState();
+      if (state.libraryVersion !== libraryVersion) await loadLibrary(state.libraryVersion);
+    } catch (e) { toast(t('guest.paused'), false); }
+    finally { polling = false; }
+  }
+  async function loadLibrary(version) {
+    var r = await request('/api/library?v=' + encodeURIComponent(version));
+    if (!r.ok) return;
+    catalog = await r.json(); libraryVersion = catalog.v || version; renderLibrary();
+  }
+  async function sendAction(action, extra) {
+    var body = Object.assign({action:action}, extra || {});
+    try {
+      var r = await request('/api/dj/action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+      var d = r.ok ? null : await r.json().catch(function () { return null; });
+      if (!r.ok) { toast(d && d.message || t('guest.send_failed'), false); return; }
+      if (action === 'players') return;
+      if (action === 'load' || action === 'load-queue' || action === 'load-next' || action === 'load-request') toast(t('game_player.song_loading'), true);
+      else toast('✓', true);
+      await refresh();
+    } catch (e) { toast(t('guest.send_failed'), false); }
+  }
+  function stateText() {
+    if (!state) return '';
+    var key = ({idle:'status_idle',loaded:'status_ready',preview:'status_preview',countdown:'starting',playing:'status_playing',paused:'status_paused',score:'status_score'})[state.playback] || 'status_idle';
+    return t('game_player.' + key);
+  }
+  function renderState() {
+    document.getElementById('nowTitle').textContent = state.title || t('game_player.no_song');
+    document.getElementById('nowArtist').textContent = state.artist || '';
+    document.getElementById('playbackStatus').textContent = stateText();
+    document.getElementById('cancelLoad').hidden = !state.canCancelLoad;
+    var speed = document.getElementById('speed'), gain = document.getElementById('gain');
+    if (document.activeElement !== speed) speed.value = state.speed;
+    speed.disabled = state.mode === 'SpeedRound';
+    if (document.activeElement !== gain) gain.value = state.gameGain;
+    document.getElementById('speedValue').textContent = Number(state.speed).toFixed(2) + '×';
+    var mode = document.getElementById('playbackMode');
+    var modeKey = ({Normal:'normal',NoLyrics:'no-lyrics',FirstWord:'first-word',WordBlackout:'word-blackout',SpeedRound:'speed-round'})[state.mode] || 'normal';
+    if (document.activeElement !== mode) mode.value = modeKey;
+    document.getElementById('gainValue').textContent = Math.round(state.gameGain * 100) + '%';
+    document.getElementById('trackMix').hidden = !state.hasTrackMix;
+    var vocals = document.getElementById('vocalsGain'), instrumental = document.getElementById('instrumentalGain');
+    if (document.activeElement !== vocals) { vocals.value = state.vocalsGain; updateMixOutput(vocals); }
+    if (document.activeElement !== instrumental) { instrumental.value = state.instrumentalGain; updateMixOutput(instrumental); }
+    ['play','pause','resume','preview','home','stop'].forEach(function (id) { document.getElementById(id).hidden = true; });
+    if (state.canPlay) { document.getElementById('play').hidden = false; document.getElementById('play').disabled = false; }
+    if (state.canPause) { document.getElementById('pause').hidden = false; document.getElementById('pause').disabled = false; }
+    if (state.canResume) { document.getElementById('resume').hidden = false; document.getElementById('resume').disabled = false; }
+    document.getElementById('preview').hidden = !state.canPreview; document.getElementById('home').hidden = !state.canHome; document.getElementById('stop').hidden = !state.canStop;
+    document.getElementById('requestToggle').textContent = state.requestsOpen ? t('songbook.allow_requests') + ' ✓' : t('songbook.allow_requests') + ' ✕';
+    document.getElementById('requestToggle').classList.toggle('on', state.requestsOpen);
+    var next = (state.queue || []).filter(function (s) { return s.isNext; })[0];
+    document.getElementById('loadNextButton').disabled = !state.canLoad || !next || !next.available;
+    document.getElementById('clearQueueButton').disabled = !(state.queue || []).length;
+    renderPlayers(); renderQueue(); renderRequests();
+    document.querySelector('[data-t="queue.requests_title"]').textContent = t('queue.requests_title').replace(/\s*\(\{0\}\)/, '') + ' (' + (state.requests || []).length + ')';
+    document.querySelector('[data-t="queue.queue_title"]').textContent = t('queue.queue_title').replace(/\s*\(\{0\}\)/, '') + ' (' + (state.queue || []).length + ')';
+  }
+  function renderPlayers() {
+    var el = document.getElementById('players');
+    var snapshot = JSON.stringify(state.players || []);
+    if (snapshot !== playersSnapshot && el.contains(document.activeElement)) return;
+    if (snapshot !== playersSnapshot) {
+      el.innerHTML = (state.players || []).map(function (p) {
+        var voice = state.isDuet ? '<label class="player-voice"><span>' + esc(t('game_player.assign_voices')) + '</span><select class="duet-voice" data-player="' + p.id + '" aria-label="' + esc(t('game_player.assign_voices')) + '" onchange="setDuetVoices()" ' + (!state.canManageSongSetup || !p.selected ? 'disabled' : '') + '>' +
+          '<option value="-2">—</option><option value="0" ' + (p.voice === 0 ? 'selected' : '') + '>' + esc(t('duet.voice1')) + '</option><option value="1" ' + (p.voice === 1 ? 'selected' : '') + '>' + esc(t('duet.voice2')) + '</option></select></label>' : '';
+        return '<div class="player-card"><div class="player-top"><label><input type="checkbox" value="' + p.id + '" ' + (p.selected ? 'checked' : '') + (!state.canManageSongSetup ? ' disabled' : '') + ' onchange="setPlayers()"><span>' + esc(p.name) + '</span></label>' +
+          '<button class="tiny" aria-label="' + esc(p.muted ? t('dj.unmute_speakers') : t('game_player.mute_speakers')) + '" onclick="sendAction(\'mic-mute\',{playerId:' + p.id + ',muted:' + !p.muted + '})">' + (p.muted ? '🔇' : '🎙') + '</button></div>' +
+          '<label class="player-mix"><span>' + esc(t('game_player.mix_knob')) + '</span><input type="range" min="0" max="1" step="0.01" value="' + p.mixGain + '" oninput="updateMixOutput(this)" onchange="sendAction(\'mic-gain\',{playerId:' + p.id + ',value:Number(this.value)})"><output>' + Math.round(p.mixGain * 100) + '%</output></label>' + voice + '</div>';
+      }).join('');
+      playersSnapshot = snapshot;
+    }
+    el.hidden = !state.players || state.players.length === 0;
+  }
+  function updateMixOutput(input) { input.nextElementSibling.value = Math.round(input.value * 100) + '%'; }
+  function setPlayers() {
+    var ids = Array.from(document.querySelectorAll('#players input:checked')).map(function (e) { return Number(e.value); });
+    sendAction('players', {playerIds:ids});
+  }
+  function setDuetVoices() {
+    var voice1 = [], voice2 = [];
+    document.querySelectorAll('.duet-voice').forEach(function (e) {
+      if (e.value === '0') voice1.push(Number(e.dataset.player));
+      if (e.value === '1') voice2.push(Number(e.dataset.player));
+    });
+    if (!voice1.length && !voice2.length) { toast(t('game_player.players_changed_assign_voices')); refresh(); return; }
+    sendAction('duet-voices', {voice1PlayerIds:voice1,voice2PlayerIds:voice2});
+  }
+  function songRow(song, buttons) {
+    return '<div class="row"><div class="meta"><strong>' + esc(song.title) + '</strong><small>' + esc(song.artist) + (song.isNext ? ' · ' + esc(t('guest.status_upnext')) : '') + (song.guest ? ' · ' + esc(song.guest) : '') + '</small></div>' + buttons + '</div>';
+  }
+  function loadQueued(song, action) {
+    var confirmed = !song.blacklisted || window.confirm(t('library.blacklisted_tip') + '\n' + song.title);
+    if (!confirmed) return;
+    sendAction(action || 'load-queue', {songId:song.id,confirmBlacklisted:!!song.blacklisted});
+  }
+  function loadNext() {
+    var next = (state.queue || []).filter(function (s) { return s.isNext; })[0];
+    if (next) loadQueued(next, 'load-next');
+  }
+  function renderQueue() {
+    var list = state.queue || [];
+    document.getElementById('queue').innerHTML = list.length ? list.map(function (s, i) {
+      return songRow(s, '<button class="tiny" onclick="sendAction(\'move-up\',{songId:' + esc(JSON.stringify(s.id)) + '})" ' + (i === 0 ? 'disabled' : '') + '>↑</button>' +
+        '<button class="tiny" onclick="sendAction(\'move-down\',{songId:' + esc(JSON.stringify(s.id)) + '})" ' + (i === list.length-1 ? 'disabled' : '') + '>↓</button>' +
+        '<button class="tiny" onclick="loadQueued({id:' + esc(JSON.stringify(s.id)) + ',blacklisted:' + !!s.blacklisted + ',title:' + esc(JSON.stringify(s.title)) + '})" ' + (!state.canLoad || !s.available ? 'disabled' : '') + '>' + esc(t('game_player.load_tip')) + '</button>' +
+        '<button class="tiny" onclick="sendAction(\'remove-queue\',{songId:' + esc(JSON.stringify(s.id)) + '})">×</button>');
+    }).join('') : '<div class="empty">' + esc(t('queue.queue_empty_add_songs')) + '</div>';
+  }
+  function renderRequests() {
+    var list = state.requests || [];
+    document.getElementById('requests').innerHTML = list.length ? list.map(function (s) {
+      return songRow(s, '<button class="tiny" onclick="sendAction(\'accept-request\',{requestId:' + esc(JSON.stringify(s.id)) + '})" ' + (!s.available ? 'disabled' : '') + '>' + esc(t('queue.add_queue')) + '</button>' +
+        '<button class="tiny" onclick="sendAction(\'load-request\',{requestId:' + esc(JSON.stringify(s.id)) + '})" ' + (!state.canLoad || !s.available ? 'disabled' : '') + '>' + esc(t('game_player.load_tip')) + '</button>' +
+        '<button class="tiny" onclick="sendAction(\'dismiss-request\',{requestId:' + esc(JSON.stringify(s.id)) + '})">' + esc(t('queue.dismiss')) + '</button>');
+    }).join('') : '<div class="empty">' + esc(t('dj.no_requests')) + '</div>';
+  }
+  function renderLibrary() {
+    if (!catalog) return;
+    function fold(value) { return String(value || '').toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss'); }
+    var terms = fold(document.getElementById('search').value).split(/\s+/).filter(Boolean);
+    var found = catalog.songs.filter(function (s) { var text = fold(s[1] + ' ' + s[2]); return terms.every(function (term) { return text.includes(term); }); }).slice(0,40);
+    document.getElementById('library').innerHTML = found.length ? found.map(function (s) {
+      var title = {id:s[0],title:s[1],artist:s[2]};
+      return songRow(title, '<button class="tiny" onclick="sendAction(\'queue\',{songId:' + esc(JSON.stringify(s[0])) + '})">' + esc(t('library.add_queue')) + '</button>' +
+        '<button class="tiny" onclick="sendAction(\'load\',{songId:' + esc(JSON.stringify(s[0])) + '})" ' + (!state.canLoad ? 'disabled' : '') + '>' + esc(t('library.load_into_game')) + '</button>');
+    }).join('') : '<div class="empty">' + esc(t('guest.no_songs')) + '</div>';
+  }
+  document.getElementById('search').addEventListener('input', renderLibrary);
+  document.getElementById('players').addEventListener('focusout', function () { setTimeout(renderPlayers, 0); });
+  document.getElementById('pinInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') submitPin(); });
+  async function start() {
+    await loadTexts();
+    if (pin) { var ok = await verifyPin(); if (!ok) document.getElementById('pinInput').value = pin; }
+    else { await verifyPin(); }
+    setInterval(refresh, 1800);
+  }
+  start();
+</script>
+</body>
+</html>

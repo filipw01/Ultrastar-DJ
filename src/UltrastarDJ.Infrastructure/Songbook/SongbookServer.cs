@@ -19,6 +19,7 @@ namespace UltrastarDJ.Infrastructure.Songbook;
 public sealed class SongbookServer : IAsyncDisposable
 {
     private static readonly string Page = LoadPage();
+    private static readonly string DjPage = LoadDjPage();
     private readonly Lock _catalogLock = new();
     private (int Version, byte[] Gzip)? _catalog;
 
@@ -26,6 +27,7 @@ public sealed class SongbookServer : IAsyncDisposable
     private readonly ILogger<SongbookServer> _log;
     private WebApplication? _app;
     private string? _pin;
+    private bool _djAvailable;
 
     public SongbookServer(ISongbookBackend backend, ILogger<SongbookServer> log)
     {
@@ -61,6 +63,9 @@ public sealed class SongbookServer : IAsyncDisposable
 
         WebApplication app = builder.Build();
         app.MapGet("/", () => Results.Content(Page, "text/html; charset=utf-8"));
+        app.MapGet("/dj", () => _djAvailable
+            ? Results.Content(DjPage, "text/html; charset=utf-8")
+            : Results.NotFound());
         // The page's words in the phone's language — before the PIN (the PIN screen needs them too); nothing private.
         app.MapGet("/api/texts", (string? lang) =>
         {
@@ -68,6 +73,8 @@ public sealed class SongbookServer : IAsyncDisposable
             return Results.Json(new { lang = language, texts, languages = _backend.GuestLanguages().Select(l => new { code = l.Code, name = l.Name }) });
         });
         app.MapGet("/api/verify-pin", (HttpRequest req) => PinOk(req) ? Results.Ok() : Results.Unauthorized());
+        app.MapGet("/api/dj/verify-pin", (HttpRequest req) =>
+            !_djAvailable ? Results.NotFound() : DjPinOk(req) ? Results.Ok() : Results.Unauthorized());
         app.MapGet("/api/library", (HttpRequest req, HttpResponse res) =>
         {
             if (!PinOk(req))
@@ -93,6 +100,26 @@ public sealed class SongbookServer : IAsyncDisposable
         });
         app.MapGet("/api/state", async (HttpRequest req, string? client) =>
             PinOk(req) ? Results.Json(await _backend.StateAsync(Client(client)).ConfigureAwait(false)) : Results.Unauthorized());
+        app.MapGet("/api/dj/state", async (HttpRequest req, HttpResponse res) =>
+        {
+            if (!DjPinOk(req))
+            {
+                return Results.Unauthorized();
+            }
+
+            res.Headers.CacheControl = "no-store";
+            return Results.Json(await _backend.DjStateAsync().ConfigureAwait(false));
+        });
+        app.MapPost("/api/dj/action", async (HttpRequest req, SongbookDjAction body) =>
+        {
+            if (!DjPinOk(req))
+            {
+                return Results.Unauthorized();
+            }
+
+            SongbookDjResult result = await _backend.DjActionAsync(body).ConfigureAwait(false);
+            return result.Ok ? Results.Ok(result) : Results.Json(result, statusCode: StatusCodes.Status409Conflict);
+        });
         app.MapPost("/api/request", async (HttpRequest req, RequestBody body) =>
         {
             if (!PinOk(req))
@@ -123,6 +150,7 @@ public sealed class SongbookServer : IAsyncDisposable
 
         await app.StartAsync(ct).ConfigureAwait(false);
         _app = app;
+        _djAvailable = !localOnly;
         Port = port;
         _log.LogInformation("Songbook listening on port {Port} (PIN {Pin})", port, _pin is null ? "off" : "on");
     }
@@ -136,6 +164,7 @@ public sealed class SongbookServer : IAsyncDisposable
 
         WebApplication app = _app;
         _app = null;
+        _djAvailable = false;
         await app.StopAsync().ConfigureAwait(false);
         await app.DisposeAsync().ConfigureAwait(false);
         _log.LogInformation("Songbook stopped");
@@ -240,12 +269,28 @@ public sealed class SongbookServer : IAsyncDisposable
         return given is not null && string.Equals(given.Trim(), _pin, StringComparison.Ordinal);
     }
 
+    // When the party PIN is on it protects DJ routes too; with it off, local Wi-Fi access is open.
+    // Public-link mode disables DJ routes because cloudflared would otherwise expose these same endpoints.
+    private bool DjPinOk(HttpRequest req) => _djAvailable && PinOk(req);
+
     private static string LoadPage()
     {
         using Stream? s = Assembly.GetExecutingAssembly().GetManifestResourceStream("songbook.html");
         if (s is null)
         {
             return "<html><body>songbook.html missing from build</body></html>";
+        }
+
+        using StreamReader r = new(s);
+        return r.ReadToEnd();
+    }
+
+    private static string LoadDjPage()
+    {
+        using Stream? s = Assembly.GetExecutingAssembly().GetManifestResourceStream("songbook-dj.html");
+        if (s is null)
+        {
+            return "<html><body>songbook-dj.html missing from build</body></html>";
         }
 
         using StreamReader r = new(s);

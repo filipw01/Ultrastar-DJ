@@ -66,6 +66,10 @@ public sealed record Song
 
     public string? TxtPath { get; init; }
     public string? AudioPath { get; init; }
+    /// <summary><c>#VOCALS</c> — optional vocal stem, distinct from the full <c>#MP3</c> mix.</summary>
+    public string? VocalsPath { get; init; }
+    /// <summary><c>#INSTRUMENTAL</c> — optional backing track without vocals.</summary>
+    public string? InstrumentalPath { get; init; }
     public string? VideoPath { get; init; }
     public string? CoverPath { get; init; }
     public string? BackgroundPath { get; init; }
@@ -104,7 +108,9 @@ public sealed record Song
         _ => 0,
     };
 
-    public bool HasLocalAudio => !string.IsNullOrEmpty(AudioPath);
+    public bool HasLocalAudio => !string.IsNullOrEmpty(AudioPath) || !string.IsNullOrEmpty(VocalsPath);
+    public bool HasVocalStem => !string.IsNullOrEmpty(VocalsPath);
+    public bool HasInstrumental => !string.IsNullOrEmpty(InstrumentalPath);
     public bool HasLocalVideo => !string.IsNullOrEmpty(VideoPath);
     public bool HasYouTube => !string.IsNullOrEmpty(YouTubeId);
     /// <summary>YouTube is the only audio source → needs internet.</summary>

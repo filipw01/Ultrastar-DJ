@@ -45,6 +45,10 @@
         <TextBlock Classes="label" Text="{l:T songbook.address}" />
         <SelectableTextBlock Text="{Binding Urls}" FontFamily="{StaticResource FontMono}" FontSize="{StaticResource TextLg}" IsVisible="{Binding IsWifi}" />
         <TextBlock Classes="muted" FontSize="{StaticResource TextXs}" Text="{l:T songbook.several_addresses_several_network}" TextWrapping="Wrap" IsVisible="{Binding IsWifi}" />
+        <Border CornerRadius="{StaticResource RadiusMd}" ClipToBounds="True" HorizontalAlignment="Left"
+                IsVisible="{Binding QrUrl, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <c:QrCode Text="{Binding QrUrl}" Width="180" Height="180" />
+        </Border>
         <SelectableTextBlock Text="{Binding PublicUrl}" FontFamily="{StaticResource FontMono}" FontSize="{StaticResource TextSm}" TextWrapping="Wrap"
                              IsVisible="{Binding IsPublic}" />
         <TextBlock Classes="muted" FontSize="{StaticResource TextXs}" Text="{Binding PublicStatus}" TextWrapping="Wrap"

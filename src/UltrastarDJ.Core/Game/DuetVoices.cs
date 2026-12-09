@@ -3,18 +3,24 @@ using UltrastarDJ.Core.Songs;
 namespace UltrastarDJ.Core.Game;
 
 /// <summary>
-/// The DJ's pick for a duet: which player sings voice 1 and which voice 2 — or, with no second player, one player
-/// who sings both voices (<see cref="Solo"/>).
+/// The DJ's pick for a duet: one or more players may share either voice. One selected player sings both voices
+/// merged (<see cref="Solo"/>).
 /// </summary>
-public sealed record DuetChoice(int Voice1PlayerId, int? Voice2PlayerId)
+public sealed record DuetChoice(IReadOnlyList<int> Voice1PlayerIds, IReadOnlyList<int> Voice2PlayerIds)
 {
+    public DuetChoice(int voice1PlayerId, int? voice2PlayerId)
+        : this([voice1PlayerId], voice2PlayerId is { } id ? [id] : []) { }
+
+    public int Voice1PlayerId => Voice1PlayerIds.Count > 0 ? Voice1PlayerIds[0] : 0;
+    public int? Voice2PlayerId => Voice2PlayerIds.Count > 0 ? Voice2PlayerIds[0] : null;
+
     /// <summary>One player sings both voices, merged.</summary>
     public static DuetChoice Solo(int playerId) => new(playerId, null);
 }
 
 /// <summary>
-/// Who sings a song, and which voice (note track). Solo: everyone set up, voice 1. Duet: exactly two — the DJ's
-/// choice, else the first two set up (players 1 and 3 → 1 sings voice 1, 3 voice 2) — and the others sit out. A
+/// Who sings a song, and which voice (note track). Solo: everyone set up, voice 1. Duet: all players assigned by the DJ
+/// to either voice; by default the first two set up take one voice each. A
 /// single player sings both voices merged (<see cref="BothVoices"/>).
 /// </summary>
 public static class DuetVoices
@@ -24,7 +30,7 @@ public static class DuetVoices
 
     /// <param name="available">Players set up to sing (mic, on an open display), in player order.</param>
     /// <param name="tracks">Voices in the song (2 = duet).</param>
-    /// <param name="chosen">The DJ's pick; ignored when one of them is no longer set up, or both are the same player.</param>
+    /// <param name="chosen">The DJ's pick; ignored when a selected player is no longer set up or appears on both voices.</param>
     public static IReadOnlyList<(int PlayerId, int Voice)> Singers(IReadOnlyList<int> available, int tracks, DuetChoice? chosen)
     {
         if (tracks < 2)
@@ -37,14 +43,20 @@ public static class DuetVoices
             return [(available[0], BothVoices)];
         }
 
-        if (chosen is { Voice2PlayerId: null } solo && available.Contains(solo.Voice1PlayerId))
+        if (chosen is { } c)
         {
-            return [(solo.Voice1PlayerId, BothVoices)];
-        }
+            int[] voice1 = [.. c.Voice1PlayerIds.Distinct()];
+            int[] voice2 = [.. c.Voice2PlayerIds.Distinct()];
+            HashSet<int> selected = [.. voice1, .. voice2];
+            if (selected.Count > 0 && selected.IsSubsetOf(available) && !voice1.Intersect(voice2).Any())
+            {
+                if (selected.Count == 1)
+                {
+                    return [(selected.First(), BothVoices)];
+                }
 
-        if (chosen is { Voice2PlayerId: int v2 } c && c.Voice1PlayerId != v2 && available.Contains(c.Voice1PlayerId) && available.Contains(v2))
-        {
-            return [(c.Voice1PlayerId, 0), (v2, 1)];
+                return [.. voice1.Select(id => (id, 0)), .. voice2.Select(id => (id, 1))];
+            }
         }
 
         return [.. available.Take(2).Select((id, i) => (id, i))];

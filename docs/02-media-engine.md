@@ -130,6 +130,9 @@ flowchart LR
 `MediaChannel` (`Game`, `Preview`) owns: its player(s), `OutputDevice` (device id + channel offset), `Gain`,
 `Level`. Device/gain are persisted per channel. A channel is a long-lived service; players inside it
 are re-created per song (a fresh `mpv_handle` per song is cheaper than fighting stale state).
+When a local song has both `#VOCALS` and `#INSTRUMENTAL` stems, Game owns two audio players and follows the primary
+player's clock to keep the second track aligned. Their independent 0–1 gains multiply the channel gain and can change live.
+`#MP3` remains the full-mix fallback for charts without a `#VOCALS` stem.
 
 ---
 

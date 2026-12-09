@@ -26,6 +26,9 @@ public readonly record struct GameTickInfo(double PositionSec, double Beat);
 public sealed class PlaybackService : IDisposable
 {
     private static readonly TimeSpan TickPeriod = TimeSpan.FromMilliseconds(16);
+    private static readonly TimeSpan SpeedRoundUpdatePeriod = TimeSpan.FromMilliseconds(100);
+    private const double SpeedRoundMax = 2.0;
+    private const int SpeedRoundCycles = 3;
     // Songs play to #END or the end of the media; this only applies when neither is known.
     private const double TailWithoutKnownEndSec = 4.0;
 
@@ -43,6 +46,9 @@ public sealed class PlaybackService : IDisposable
     private readonly ThumbnailService _thumbnails;
     private readonly ILogger<PlaybackService> _log;
     private readonly HashSet<DisplayId> _countdownDone = [];
+    private HashSet<int>? _singerSelection;
+    private double _preferredVocalsGain = 1;
+    private double _preferredInstrumentalGain;
     private CancellationTokenSource? _tickCts;
     private Task? _tickLoop;
     private PlaybackState _state = PlaybackState.Idle;
@@ -115,15 +121,46 @@ public sealed class PlaybackService : IDisposable
     }
 
     public Song? Song { get; private set; }
+    public bool HasSeparateTrackMix => _media.Game.HasSeparateTrackMix;
+    public double VocalsGain => _media.Game.VocalsGain;
+    public double InstrumentalGain => _media.Game.InstrumentalGain;
+    public event Action? TrackMixChanged;
+
+    public void SetVocalsGain(double gain)
+    {
+        if (!HasSeparateTrackMix)
+        {
+            return;
+        }
+
+        _media.Game.VocalsGain = gain;
+        _preferredVocalsGain = Math.Clamp(gain, 0, 1);
+        TrackMixChanged?.Invoke();
+    }
+
+    public void SetInstrumentalGain(double gain)
+    {
+        if (!HasSeparateTrackMix)
+        {
+            return;
+        }
+
+        _media.Game.InstrumentalGain = gain;
+        _preferredInstrumentalGain = Math.Clamp(gain, 0, 1);
+        TrackMixChanged?.Invoke();
+    }
 
     /// <summary>The loaded song has two voices.</summary>
     public bool IsDuet => Song?.Notes is { Count: > 1 };
 
-    /// <summary>The DJ's pick of who sings which voice of the loaded duet (null: the first two set up). Reset per song.</summary>
+    /// <summary>The DJ's pick of who sings each voice of the loaded duet (null: the first two set up). Reset per song.</summary>
     public DuetChoice? DuetChoice { get; private set; }
 
     /// <summary>Raised when the duet singers were picked again.</summary>
     public event Action? DuetChoiceChanged;
+
+    /// <summary>Raised when the singers selected for the next song change.</summary>
+    public event Action? SingerSelectionChanged;
 
     public void SetDuetChoice(DuetChoice? choice)
     {
@@ -186,9 +223,37 @@ public sealed class PlaybackService : IDisposable
 
     /// <summary>Playback speed of the song (1 = normal; slower to practise, the pitch stays). Back to 1 for every new song.</summary>
     public double Speed { get; private set; } = 1.0;
+    public PlaybackMode Mode { get; private set; }
 
     /// <summary>The speed changed (UI thread).</summary>
     public event Action? SpeedChanged;
+    public event Action? ModeChanged;
+
+    public void SetMode(PlaybackMode mode)
+    {
+        if (Mode == mode)
+        {
+            return;
+        }
+
+        bool wasSpeedRound = Mode == PlaybackMode.SpeedRound;
+        Mode = mode;
+        if (Session is { } session)
+        {
+            session.Mode = mode;
+        }
+
+        if (mode == PlaybackMode.SpeedRound)
+        {
+            SetSpeed(1.0);
+        }
+        else if (wasSpeedRound)
+        {
+            SetSpeed(1.0);
+        }
+
+        ModeChanged?.Invoke();
+    }
 
     public void SetSpeed(double speed)
     {
@@ -222,6 +287,7 @@ public sealed class PlaybackService : IDisposable
 
     /// <summary>The ✕ while loading: the load stops, the player is empty again.</summary>
     public void CancelLoad() => _loadCts?.Cancel();
+
     // Single-screen mode opens Display 1 itself when the song starts.
     public bool AnyDisplayOpen => _displays.IsSingleScreen || _displays.IsOpen(DisplayId.Beamer1) || _displays.IsOpen(DisplayId.Beamer2);
 
@@ -234,8 +300,29 @@ public sealed class PlaybackService : IDisposable
     public bool CanResume => PlaybackRules.CanResume(State);
     public bool CanStop => PlaybackRules.CanStop(State);
 
-    /// <summary>Players that will sing: mic bound and assigned to an open display.</summary>
+    /// <summary>Players currently selected to sing; stale choices reset to every available singer.</summary>
     public IReadOnlyList<PlayerConfig> ActivePlayers()
+    {
+        IReadOnlyList<PlayerConfig> available = AvailablePlayers();
+        if (_singerSelection is null)
+        {
+            return available;
+        }
+
+        HashSet<int> availableIds = available.Select(p => p.Id).ToHashSet();
+        if (_singerSelection.Any(id => !availableIds.Contains(id)))
+        {
+            // A prior song's full singer choice is no longer possible, so use all current singers going forward.
+            _singerSelection = null;
+            SingerSelectionChanged?.Invoke();
+            return available;
+        }
+
+        return [.. available.Where(p => _singerSelection.Contains(p.Id))];
+    }
+
+    /// <summary>Players with a microphone assigned to a currently visible display.</summary>
+    public IReadOnlyList<PlayerConfig> AvailablePlayers()
     {
         HashSet<int> onOpenDisplays = [];
         foreach (DisplayId id in (ReadOnlySpan<DisplayId>)[DisplayId.Beamer1, DisplayId.Beamer2])
@@ -249,10 +336,24 @@ public sealed class PlaybackService : IDisposable
         return _players.All.Where(p => p.Mic is not null && onOpenDisplays.Contains(p.Id)).ToList();
     }
 
+    /// <summary>Sets the singers for this and following songs; an empty selection means all available singers.</summary>
+    public bool SetSingerSelection(IReadOnlyCollection<int> playerIds)
+    {
+        IReadOnlySet<int> available = AvailablePlayers().Select(p => p.Id).ToHashSet();
+        if (playerIds.Any(id => !available.Contains(id)))
+        {
+            return false;
+        }
+
+        _singerSelection = playerIds.Count == 0 ? null : playerIds.ToHashSet();
+        SingerSelectionChanged?.Invoke();
+        return true;
+    }
+
     /// <summary>Validates, parses notes, resolves media and loads the game channel. Ends in Loaded (or throws).</summary>
     public async Task LoadAsync(Song song, CancellationToken ct = default)
     {
-        // Every song starts at normal speed: the next guest must not sing in slow motion after a practice round.
+        // Reset practice speed on each load. Speed round ramps up from normal speed when the song starts.
         SetSpeed(1.0);
         // A song still loading (a slow connection, a stuck stream) gives way to this one.
         if (_loadCts is { } running)
@@ -311,17 +412,8 @@ public sealed class PlaybackService : IDisposable
 
             Song loaded = await _resolver.ResolveAsync(song, ct);
 
-            plan = MediaSourceResolver.Resolve(new SongMedia
-            {
-                AudioPath = loaded.AudioPath,
-                VideoPath = loaded.VideoPath,
-                YouTubeId = loaded.YouTubeId,
-                BackgroundPath = loaded.BackgroundPath,
-                CoverPath = loaded.CoverPath,
-                VideoGapSec = loaded.VideoGapSec ?? 0,
-                StartSec = loaded.StartSec,
-                EndSec = loaded.EndMs is { } end ? end / 1000.0 : null,
-            });
+            bool instrumentalOnly = loaded.VocalsPath is null && loaded.AudioPath is null && loaded.VideoPath is null && loaded.YouTubeId is null;
+            plan = ResolvePlan(loaded, _preferredVocalsGain, _preferredInstrumentalGain, instrumentalOnly);
 
             await _media.Game.LoadAsync(plan, ct);
             Song = loaded;
@@ -352,6 +444,31 @@ public sealed class PlaybackService : IDisposable
         {
             IsBusy = false;
         }
+    }
+
+    private static MediaPlan ResolvePlan(Song song, double vocalsGain, double instrumentalGain, bool instrumentalOnly)
+    {
+        bool separateTracks = song.VocalsPath is not null && song.InstrumentalPath is not null;
+        string? audioPath = separateTracks ? song.VocalsPath : song.VocalsPath ?? song.AudioPath;
+        if (instrumentalOnly)
+        {
+            audioPath = song.InstrumentalPath;
+        }
+
+        return MediaSourceResolver.Resolve(new SongMedia
+        {
+            AudioPath = audioPath,
+            InstrumentalPath = separateTracks ? song.InstrumentalPath : null,
+            VocalsGain = vocalsGain,
+            InstrumentalGain = instrumentalGain,
+            VideoPath = song.VideoPath,
+            YouTubeId = song.YouTubeId,
+            BackgroundPath = song.BackgroundPath,
+            CoverPath = song.CoverPath,
+            VideoGapSec = song.VideoGapSec ?? 0,
+            StartSec = song.StartSec,
+            EndSec = song.EndMs is { } end ? end / 1000.0 : null,
+        });
     }
 
     /// <summary>
@@ -494,11 +611,11 @@ public sealed class PlaybackService : IDisposable
             return;
         }
 
-        // Who sings which voice (Core.Game.DuetVoices): solo everyone; a duet exactly two — the DJ's pick or the first
-        // two set up — the others sit out (no lane, no score, no mic in the mix); one player alone sings both voices.
+        // Who sings which voice (Core.Game.DuetVoices): solo everyone; a duet uses the DJ's assignments or the first
+        // two set up; one player alone sings both voices.
         IReadOnlyList<(int PlayerId, int Voice)> singers = Singers();
         IReadOnlyList<PlayerConfig> active = [.. singers.Select(s => _players.Get(s.PlayerId))];
-        Session = new GameSession(Song, singers.Select(s => new GamePlayer(s.PlayerId, s.Voice, MicDelayMs(_players.Get(s.PlayerId)))).ToList(), Difficulty) { Speed = Speed };
+        Session = new GameSession(Song, singers.Select(s => new GamePlayer(s.PlayerId, s.Voice, MicDelayMs(_players.Get(s.PlayerId)))).ToList(), Difficulty) { Speed = Speed, Mode = Mode };
         _media.Game.Speed = Speed;
         // Media length in game time: when the video is the audio, its #VIDEOGAP intro is not part of the song.
         double? mediaLengthSec = _media.Game.Duration is { } d ? d.TotalSeconds - (Plan?.AudioOriginSec ?? 0) : null;
@@ -696,6 +813,7 @@ public sealed class PlaybackService : IDisposable
     private async Task TickLoopAsync(CancellationToken ct)
     {
         using PeriodicTimer timer = new(TickPeriod);
+        DateTime lastSpeedRoundUpdate = DateTime.MinValue;
         // Same end as the beamers' remaining time (#END or the media's length).
         double stopAfterSec = Timeline?.EndSec ?? double.MaxValue;
         try
@@ -714,6 +832,20 @@ public sealed class PlaybackService : IDisposable
 
                 if (State == PlaybackState.Playing)
                 {
+                    if (Mode == PlaybackMode.SpeedRound && Timeline is { LengthSec: > 0 } timeline
+                        && DateTime.UtcNow - lastSpeedRoundUpdate >= SpeedRoundUpdatePeriod)
+                    {
+                        lastSpeedRoundUpdate = DateTime.UtcNow;
+                        double targetSpeed = SpeedRoundAt(timeline.Fraction(pos));
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            if (State == PlaybackState.Playing && Mode == PlaybackMode.SpeedRound)
+                            {
+                                SetSpeed(targetSpeed);
+                            }
+                        });
+                    }
+
                     IReadOnlyList<PitchTick> ticks = session.Tick(pos, id => _audio.Mics.Pipeline(id)?.LastMidiNote ?? -1);
                     PitchTicked?.Invoke(ticks);
 
@@ -728,6 +860,14 @@ public sealed class PlaybackService : IDisposable
         catch (OperationCanceledException)
         {
         }
+    }
+
+    /// <summary>Three sawtooth ramps across the song: each rises from 1× to 2×, then returns to 1×.</summary>
+    private static double SpeedRoundAt(double songFraction)
+    {
+        double progress = Math.Clamp(songFraction, 0, 1);
+        double phase = (progress * SpeedRoundCycles) % 1.0;
+        return 1.0 + (SpeedRoundMax - 1.0) * phase;
     }
 
     /// <summary>

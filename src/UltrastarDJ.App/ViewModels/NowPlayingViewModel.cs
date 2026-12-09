@@ -85,11 +85,20 @@ public sealed partial class NowPlayingViewModel : ViewModelBase, IDisposable
         }
 
         _playback.StateChanged += OnStateChanged;
+        _playback.TrackMixChanged += OnTrackMixChanged;
+        _playback.SingerSelectionChanged += Refresh;
         _playback.DuetChoiceChanged += () => OnPropertyChanged(nameof(VoicesUnconfirmed));
         _playback.SpeedChanged += () =>
         {
             OnPropertyChanged(nameof(SpeedText));
             OnPropertyChanged(nameof(IsSpeedChanged));
+        };
+        _playback.ModeChanged += () =>
+        {
+            OnPropertyChanged(nameof(ModeText));
+            OnPropertyChanged(nameof(ModeTextShort));
+            OnPropertyChanged(nameof(Mode));
+            OnPropertyChanged(nameof(CanSetManualSpeed));
         };
         _displays.PlayersChanged += () => OnPropertyChanged(nameof(VoicesUnconfirmed));
         _countdown = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Normal, (_, _) => CountdownTick());
@@ -147,16 +156,47 @@ public sealed partial class NowPlayingViewModel : ViewModelBase, IDisposable
         }
     }
     public bool HasSong => _playback.Song is not null;
-
     /// <summary>The song's speed, "1×" / "0.75×" (the speed button's label; the menu's entries are compared with it).</summary>
     public string SpeedText => PlaybackService.SpeedLabel(_playback.Speed);
     public bool IsSpeedChanged => Math.Abs(_playback.Speed - 1) > 0.001;
+    public bool CanSetManualSpeed => _playback.Mode != PlaybackMode.SpeedRound;
+    public string Mode => _playback.Mode.ToString();
+    public string ModeText => _playback.Mode switch
+    {
+        PlaybackMode.NoLyrics => L.T("dj.mode_no_lyrics"),
+        PlaybackMode.FirstWord => L.T("dj.mode_first_word"),
+        PlaybackMode.WordBlackout => L.T("dj.mode_word_blackout"),
+        PlaybackMode.SpeedRound => L.T("dj.mode_speed_round"),
+        _ => L.T("dj.mode_normal"),
+    };
+    public string ModeTextShort => _playback.Mode switch
+    {
+        PlaybackMode.NoLyrics => "Ø",
+        PlaybackMode.FirstWord => "1st",
+        PlaybackMode.WordBlackout => "3+last",
+        PlaybackMode.SpeedRound => "↗2×",
+        _ => "N",
+    };
+
+    [RelayCommand]
+    private void SetMode(string? mode)
+    {
+        _playback.SetMode(mode switch
+        {
+            "no-lyrics" => PlaybackMode.NoLyrics,
+            "first-word" => PlaybackMode.FirstWord,
+            "word-blackout" => PlaybackMode.WordBlackout,
+            "speed-round" => PlaybackMode.SpeedRound,
+            _ => PlaybackMode.Normal,
+        });
+    }
 
     /// <summary>From the speed menu: "1", "0.9", "0.8", "0.7".</summary>
     [RelayCommand]
     private void SetSpeed(string? speed)
     {
-        if (double.TryParse(speed, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value))
+        if (_playback.Mode != PlaybackMode.SpeedRound
+            && double.TryParse(speed, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value))
         {
             _playback.SetSpeed(value);
         }
@@ -210,6 +250,24 @@ public sealed partial class NowPlayingViewModel : ViewModelBase, IDisposable
     }
     /// <summary>What the song fader lets through: mpv meters before its (cubic) volume, the meter shows after it.</summary>
     public double SongLevel => _media.Game.LevelRms * VolumeCurve.MpvAmplitude(Gain);
+    public bool HasTrackMix => _playback.HasSeparateTrackMix;
+    public double VocalsGain
+    {
+        get => _playback.VocalsGain;
+        set => _playback.SetVocalsGain(value);
+    }
+    public double InstrumentalGain
+    {
+        get => _playback.InstrumentalGain;
+        set => _playback.SetInstrumentalGain(value);
+    }
+
+    private void OnTrackMixChanged()
+    {
+        OnPropertyChanged(nameof(VocalsGain));
+        OnPropertyChanged(nameof(InstrumentalGain));
+        OnPropertyChanged(nameof(HasTrackMix));
+    }
     /// <summary>Small monitor of what the beamers show.</summary>
     public Media.FrameBus GameFrames => _media.Game.Frames;
     /// <summary>One row per player that will sing (mic bound, assigned to an open beamer).</summary>
@@ -283,6 +341,8 @@ public sealed partial class NowPlayingViewModel : ViewModelBase, IDisposable
     private void Refresh()
     {
         Song? song = _playback.Song;
+        OnPropertyChanged(nameof(ModeText));
+        OnPropertyChanged(nameof(ModeTextShort));
         RefreshBox();
         TitlePending = song is null && _pendingSong is not null;
         Song? shown = song ?? _pendingSong;
@@ -302,6 +362,7 @@ public sealed partial class NowPlayingViewModel : ViewModelBase, IDisposable
         };
         OnPropertyChanged(nameof(State));
         OnPropertyChanged(nameof(HasSong));
+        OnTrackMixChanged();
         OnPropertyChanged(nameof(IsDuet));
         OnPropertyChanged(nameof(VoicesUnconfirmed));
         ChangeDuetSingersCommand.NotifyCanExecuteChanged();
@@ -573,6 +634,8 @@ public sealed partial class NowPlayingViewModel : ViewModelBase, IDisposable
     {
         _poll.Stop();
         _players.Changed -= OnPlayerChanged;
+        _playback.SingerSelectionChanged -= Refresh;
+        _playback.TrackMixChanged -= OnTrackMixChanged;
     }
 }
 

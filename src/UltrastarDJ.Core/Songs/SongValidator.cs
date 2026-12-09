@@ -48,7 +48,7 @@ public sealed class SongValidator(IFileExistence files)
 
         if (song.AudioPath is { } audio && !IsRemote(audio) && !files.Exists(audio))
         {
-            if (song.HasLocalVideo || song.HasYouTube)
+            if (song.HasVocalStem || song.HasInstrumental || song.HasLocalVideo || song.HasYouTube)
             {
                 patched = patched with { AudioPath = null };
             }
@@ -56,6 +56,16 @@ public sealed class SongValidator(IFileExistence files)
             {
                 errors.Add(new("audioPath", Text.F("check.audio_missing", "Audio file not found: {0}", audio)));
             }
+        }
+
+        if (song.VocalsPath is { } vocals && !IsRemote(vocals) && !files.Exists(vocals))
+        {
+            patched = patched with { VocalsPath = null };
+        }
+
+        if (song.InstrumentalPath is { } instrumental && !IsRemote(instrumental) && !files.Exists(instrumental))
+        {
+            patched = patched with { InstrumentalPath = null };
         }
 
         if (song.VideoPath is { } video && !IsRemote(video) && !files.Exists(video))
@@ -80,7 +90,7 @@ public sealed class SongValidator(IFileExistence files)
             patched = patched with { BackgroundPath = null };
         }
 
-        if (!patched.HasLocalAudio && !patched.HasLocalVideo && !patched.HasYouTube)
+        if (!patched.HasLocalAudio && !patched.HasInstrumental && !patched.HasLocalVideo && !patched.HasYouTube)
         {
             errors.Add(new("audio", "No playable audio source — all files are missing"));
         }

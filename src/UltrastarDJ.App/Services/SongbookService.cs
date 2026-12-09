@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using UltrastarDJ.Core.Abstractions;
+using UltrastarDJ.Core.Game;
 using UltrastarDJ.Core.Playback;
 using UltrastarDJ.Core.Queue;
 using UltrastarDJ.Core.Songbook;
@@ -38,6 +39,8 @@ public sealed class SongbookService : ISongbookBackend, IAsyncDisposable
     private readonly UsdbService _usdb;
     private readonly SidecarLocator _sidecars;
     private readonly PlaybackService _playback;
+    private readonly OutputsService _outputs;
+    private readonly PlayersService _players;
     private readonly Playlist _playlist;
     private readonly NotificationService _notifications;
     private readonly ISettingsStore _settings;
@@ -45,7 +48,7 @@ public sealed class SongbookService : ISongbookBackend, IAsyncDisposable
     private readonly SongbookServer _server;
     private SongbookDocument _doc;
 
-    public SongbookService(LibraryService library, PlaybackService playback, Playlist playlist, NotificationService notifications,
+    public SongbookService(LibraryService library, PlaybackService playback, OutputsService outputs, PlayersService players, Playlist playlist, NotificationService notifications,
         ISettingsStore settings, UsdbService usdb, SidecarLocator sidecars, ILoggerFactory loggers, SongMarksService marks, LoadFailureService failures)
     {
         _marks = marks;
@@ -59,6 +62,8 @@ public sealed class SongbookService : ISongbookBackend, IAsyncDisposable
         library.Changed += OnLibraryChanged;
         library.AvailabilityChanged += OnLibraryChanged;
         _playback = playback;
+        _outputs = outputs;
+        _players = players;
         _playlist = playlist;
         // Remember which accepted requests went on stage (their status turns "sung" once another song is loaded —
         // from the queue or the library), and refresh who is shown as requester in the queue and the Game Player.
@@ -491,7 +496,8 @@ public sealed class SongbookService : ISongbookBackend, IAsyncDisposable
     /// Only what can be played now — no songs from unplugged drives, no USDB while offline — and plays well: no songs
     /// marked broken or blacklisted, or that could not be loaded.
     /// </summary>
-    public SongbookCatalog Catalog() => SongbookCatalog.Build(_library.Songs.Where(s => _library.IsAvailable(s.SourceId)), _notOffered);
+    public SongbookCatalog Catalog()
+        => SongbookCatalog.Build(_library.Songs.Where(s => _library.IsAvailable(s.SourceId)), _notOffered);
 
     private void UpdateNotOffered()
     {
@@ -533,6 +539,338 @@ public sealed class SongbookService : ISongbookBackend, IAsyncDisposable
             return null;
         }
     }
+
+    public Task<SongbookDjState> DjStateAsync() => Dispatcher.UIThread.InvokeAsync(BuildDjState).GetTask();
+
+    public Task<SongbookDjResult> DjActionAsync(SongbookDjAction action)
+        => Dispatcher.UIThread.InvokeAsync(() => RunDjActionAsync(action));
+
+    private SongbookDjState BuildDjState()
+    {
+        Song? current = _playback.Song;
+        HashSet<int> selected = _playback.ActivePlayers().Select(p => p.Id).ToHashSet();
+        SongbookDjSong Row(Song song, bool available = true, bool blacklisted = false, bool isNext = false)
+            => new(song.Id, song.Title, song.Artist, RequesterOf(song.Id), available, blacklisted, isNext);
+        SongbookDjSong RequestRow(SongRequest request)
+            => new(request.Id, request.Song.Title, request.Song.Artist, request.Guest, request.IsAvailable, false, false);
+        Dictionary<int, int> voices = _playback.Singers().ToDictionary(s => s.PlayerId,
+            s => s.Voice == DuetVoices.BothVoices ? 0 : s.Voice);
+
+        return new SongbookDjState(
+            _playback.State.ToString().ToLowerInvariant(), current?.Title, current?.Artist, _playback.IsDuet,
+            _playback.Mode.ToString(),
+            _playback.HasSeparateTrackMix, _playback.VocalsGain, _playback.InstrumentalGain,
+            _playback.CanLoad, _playback.CanPlay, _playback.CanPause, _playback.CanResume,
+            _playback.CanStop, _playback.CanHome, _playback.CanPreview, RequestsOpen, _playback.IsLoadingSong,
+            !_playback.IsBusy && _playback.State is not (PlaybackState.Countdown or PlaybackState.Playing or PlaybackState.Paused),
+            _playback.Speed, _outputs.Game.Gain, LibraryVersion,
+            [.. _playlist.Items.Select((s, i) => Row(s, _library.IsAvailable(s.SourceId), _marks.BlacklistedIds.Contains(s.Id), i == _playlist.ActiveIndex + 1))],
+            [.. Requests.Select(RequestRow)],
+            [.. _playback.AvailablePlayers().Select(p => _players.Get(p.Id)).Select(p => new SongbookDjPlayer(p.Id, p.Name,
+                selected.Contains(p.Id), Math.Min(1, p.MixGain), p.MixMuted, voices.GetValueOrDefault(p.Id, -2)))]);
+    }
+
+    private async Task<SongbookDjResult> RunDjActionAsync(SongbookDjAction command)
+    {
+        switch ((command.Action ?? "").Trim().ToLowerInvariant())
+        {
+            case "load":
+            case "queue":
+                if (PlayableSong(command.SongId) is not { } song)
+                {
+                    return DjRefused(L.T("guest.gone"));
+                }
+
+                if (string.Equals(command.Action, "queue", StringComparison.OrdinalIgnoreCase))
+                {
+                    _playlist.Add(song);
+                    return DjOk();
+                }
+
+                return await LoadDjSongAsync(song).ConfigureAwait(true);
+
+            case "load-next":
+                if (_playlist.Next is not { } next)
+                {
+                    return DjRefused(L.T("queue.queue_empty_add_songs"));
+                }
+
+                return await LoadQueuedSongAsync(next, command.ConfirmBlacklisted == true).ConfigureAwait(true);
+
+            case "load-queue":
+                if (_playlist.Items.FirstOrDefault(s => s.Id == command.SongId) is not { } queued)
+                {
+                    return DjRefused(L.T("guest.gone"));
+                }
+
+                return await LoadQueuedSongAsync(queued, command.ConfirmBlacklisted == true).ConfigureAwait(true);
+
+            case "accept-request":
+            case "load-request":
+                SongRequest? request = Requests.FirstOrDefault(r => r.Id == command.RequestId);
+                if (request is null || !request.IsAvailable || PlayableSong(request.Song.Id) is null)
+                {
+                    return DjRefused(L.T("guest.gone"));
+                }
+
+                if (string.Equals(command.Action, "accept-request", StringComparison.OrdinalIgnoreCase))
+                {
+                    Accept(request);
+                    return DjOk();
+                }
+
+                SongbookDjResult requestLoad = await LoadDjSongAsync(request.Song).ConfigureAwait(true);
+                if (requestLoad.Ok)
+                {
+                    AcceptLoaded(request);
+                }
+
+                return requestLoad;
+
+            case "dismiss-request":
+                if (Requests.FirstOrDefault(r => r.Id == command.RequestId) is not { } dismissed)
+                {
+                    return DjRefused(L.T("guest.too_late"));
+                }
+
+                Dismiss(dismissed);
+                return DjOk();
+
+            case "remove-queue":
+                return _playlist.Remove(command.SongId ?? "") ? DjOk() : DjRefused(L.T("guest.gone"));
+            case "move-up":
+                _playlist.MoveUp(command.SongId ?? "");
+                return DjOk();
+            case "move-down":
+                _playlist.MoveDown(command.SongId ?? "");
+                return DjOk();
+            case "clear-queue":
+                _playlist.Clear();
+                return DjOk();
+
+            case "players":
+                return _playback.State is not (PlaybackState.Countdown or PlaybackState.Playing or PlaybackState.Paused)
+                    && command.PlayerIds is { Length: <= 4 } ids && _playback.SetSingerSelection(ids)
+                    ? DjOk()
+                    : DjRefused(L.T("game_player.players_changed_assign_voices"));
+
+            case "duet-voices":
+                if (!_playback.IsDuet || _playback.State is PlaybackState.Countdown or PlaybackState.Playing or PlaybackState.Paused
+                    || command.Voice1PlayerIds is not { Length: <= 4 } voice1
+                    || command.Voice2PlayerIds is not { Length: <= 4 } voice2)
+                {
+                    return DjRefused(L.T("game_player.players_changed_assign_voices"));
+                }
+
+                int[] assigned = [.. voice1, .. voice2];
+                IReadOnlySet<int> activePlayers = _playback.ActivePlayers().Select(p => p.Id).ToHashSet();
+                if (assigned.Length == 0 || assigned.Distinct().Count() != assigned.Length
+                    || assigned.Any(id => !activePlayers.Contains(id)))
+                {
+                    return DjRefused(L.T("game_player.players_changed_assign_voices"));
+                }
+
+                _playback.SetDuetChoice(assigned.Length == 1
+                    ? DuetChoice.Solo(assigned[0])
+                    : new DuetChoice(voice1, voice2));
+                _playback.ConfirmSingers();
+                return DjOk();
+
+            case "requests":
+                if (command.Open is not { } requestsOpen)
+                {
+                    return DjRefused(L.T("guest.send_failed"));
+                }
+
+                SetRequestsOpen(requestsOpen);
+                return DjOk();
+            case "speed":
+                if (_playback.Mode == PlaybackMode.SpeedRound)
+                {
+                    return DjRefused(L.T("dj.speed_round_controls_speed"));
+                }
+
+                if (command.Value is not { } speed || speed is < 0.5 or > 2.0)
+                {
+                    return DjRefused(L.T("game_player.speed_tip"));
+                }
+
+                _playback.SetSpeed(speed);
+                return DjOk();
+            case "mode":
+                if (command.Mode is not { } mode || !TryPlaybackMode(mode, out PlaybackMode playbackMode))
+                {
+                    return DjRefused(L.T("dj.playback_mode"));
+                }
+
+                _playback.SetMode(playbackMode);
+                return DjOk();
+            case "gain":
+                if (command.Value is not { } gain || gain is < 0 or > 1)
+                {
+                    return DjRefused(L.T("game_player.song_knob"));
+                }
+
+                _outputs.SetGameGain(gain);
+                return DjOk();
+            case "vocals-gain":
+                if (!_playback.HasSeparateTrackMix || command.Value is not { } vocalsGain || vocalsGain is < 0 or > 1)
+                {
+                    return DjRefused(L.T("dj.vocals"));
+                }
+
+                _playback.SetVocalsGain(vocalsGain);
+                return DjOk();
+            case "instrumental-gain":
+                if (!_playback.HasSeparateTrackMix || command.Value is not { } instrumentalGain || instrumentalGain is < 0 or > 1)
+                {
+                    return DjRefused(L.T("dj.instrumental"));
+                }
+
+                _playback.SetInstrumentalGain(instrumentalGain);
+                return DjOk();
+            case "mic-gain":
+                if (command.PlayerId is not { } gainPlayer || command.Value is not { } playerGain
+                    || playerGain is < 0 or > 1 || !SingerAvailable(gainPlayer))
+                {
+                    return DjRefused(L.T("game_player.mix_knob"));
+                }
+
+                _players.Update(gainPlayer, p => p with { MixGain = Math.Round(playerGain, 2) });
+                return DjOk();
+            case "mic-mute":
+                if (command.PlayerId is not { } mutePlayer || command.Muted is not { } muted || !SingerAvailable(mutePlayer))
+                {
+                    return DjRefused(L.T("game_player.mute_speakers"));
+                }
+
+                _players.Update(mutePlayer, p => p with { MixMuted = muted });
+                return DjOk();
+
+            case "play":
+                if (_playback.IsDuet && !_playback.SingersConfirmed)
+                {
+                    _playback.ConfirmSingers();
+                }
+
+                await _playback.PlayAsync().ConfigureAwait(true);
+                return _playback.State == PlaybackState.Countdown ? DjOk() : DjRefused(L.T("game_player.play"));
+            case "pause":
+                if (!_playback.CanPause)
+                {
+                    return DjRefused(L.T("game_player.pause"));
+                }
+
+                _playback.Pause();
+                return DjOk();
+            case "resume":
+                if (!_playback.CanResume)
+                {
+                    return DjRefused(L.T("game_player.resume"));
+                }
+
+                _playback.Resume();
+                return DjOk();
+            case "stop":
+                if (!_playback.CanStop)
+                {
+                    return DjRefused(L.T("game_player.stop_show_scores"));
+                }
+
+                _playback.Stop();
+                return DjOk();
+            case "cancel-load":
+                if (!_playback.IsLoadingSong)
+                {
+                    return DjRefused(L.T("player.cancel_loading"));
+                }
+
+                _playback.CancelLoad();
+                return DjOk();
+            case "home":
+                if (!_playback.CanHome)
+                {
+                    return DjRefused(L.T("game_player.status_ready"));
+                }
+
+                await _playback.HomeAsync().ConfigureAwait(true);
+                return DjOk();
+            case "preview":
+                if (!_playback.CanPreview)
+                {
+                    return DjRefused(L.T("game_player.show_get_ready_screen"));
+                }
+
+                await _playback.PreviewAsync().ConfigureAwait(true);
+                return DjOk();
+
+            default:
+                return DjRefused(L.T("guest.send_failed"));
+        }
+    }
+
+    private Song? PlayableSong(string? id)
+        => !string.IsNullOrWhiteSpace(id) && !_notOffered.Contains(id)
+            ? _library.Songs.FirstOrDefault(s => s.Id == id && _library.IsAvailable(s.SourceId))
+            : null;
+
+    private bool SingerAvailable(int id) => _playback.AvailablePlayers().Any(p => p.Id == id);
+
+    private static bool TryPlaybackMode(string mode, out PlaybackMode playbackMode)
+    {
+        playbackMode = mode switch
+        {
+            "normal" => PlaybackMode.Normal,
+            "no-lyrics" => PlaybackMode.NoLyrics,
+            "first-word" => PlaybackMode.FirstWord,
+            "word-blackout" => PlaybackMode.WordBlackout,
+            "speed-round" => PlaybackMode.SpeedRound,
+            _ => (PlaybackMode)(-1),
+        };
+        return Enum.IsDefined(playbackMode);
+    }
+
+    private async Task<SongbookDjResult> LoadDjSongAsync(Song song)
+    {
+        if (!_playback.CanLoad)
+        {
+            return DjRefused(L.T("game_player.load_blocked"));
+        }
+
+        try
+        {
+            await _playback.LoadAsync(song).ConfigureAwait(true);
+            return _playback.Song?.Id == song.Id ? DjOk() : DjRefused(L.T("game_player.cannot_load"));
+        }
+        catch (SongLoadException ex)
+        {
+            return DjRefused(ex.Message);
+        }
+    }
+
+    private async Task<SongbookDjResult> LoadQueuedSongAsync(Song song, bool confirmBlacklisted)
+    {
+        if (!_library.IsAvailable(song.SourceId))
+        {
+            return DjRefused(L.T("guest.gone"));
+        }
+
+        if (_marks.BlacklistedIds.Contains(song.Id) && !confirmBlacklisted)
+        {
+            return DjRefused(L.T("library.blacklisted_tip"));
+        }
+
+        SongbookDjResult result = await LoadDjSongAsync(song).ConfigureAwait(true);
+        if (result.Ok)
+        {
+            _playlist.Remove(song.Id);
+        }
+
+        return result;
+    }
+
+    private static SongbookDjResult DjOk() => new(true, null);
+    private static SongbookDjResult DjRefused(string message) => new(false, message);
 
     // Everything below reads or changes the queue and the request book: done on the UI thread, which owns both.
     public Task<SongbookState> StateAsync(string? clientId) => Dispatcher.UIThread.InvokeAsync(() => BuildState(clientId)).GetTask();
@@ -577,7 +915,8 @@ public sealed class SongbookService : ISongbookBackend, IAsyncDisposable
             }
         }
 
-        return new SongbookState(now is null ? null : ToGuestSong(now), queue, _library.Songs.Count, LibraryVersion, mine, taken, RequestsOpen, _session);
+        return new SongbookState(now is null ? null : ToGuestSong(now), queue, _library.Songs.Count, LibraryVersion, mine, taken, RequestsOpen, _session,
+            !_doc.PublicLink);
     }
 
     // Codes; the guest page words them in the phone's language ("status_queue": "In the queue #{0}").
@@ -595,16 +934,19 @@ public sealed class SongbookService : ISongbookBackend, IAsyncDisposable
 
     public IReadOnlyList<(string Code, string Name)> GuestLanguages() => [.. Translations.Languages.Select(l => (l.Code, l.NativeName))];
 
-    /// <summary>The "guest.*" texts (without the prefix) in the first language the phone asks for that the app has.</summary>
+    /// <summary>The guest and mobile DJ page texts in the first language the phone asks for that the app has.</summary>
     public (string Language, IReadOnlyDictionary<string, string> Texts) GuestTexts(string? acceptLanguages)
     {
         string code = (acceptLanguages ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(l => l.Split(';')[0].Split('-')[0].ToLowerInvariant())
             .FirstOrDefault(l => Translations.Languages.Any(x => x.Code == l)) ?? Translations.English;
         Dictionary<string, string> texts = [];
-        foreach ((string key, string english, string? text) in Translations.Instance.Entries(code).Where(e => e.Key.StartsWith("guest.", StringComparison.Ordinal)))
+        string[] prefixes = ["guest.", "dj.", "duet.", "game_player.", "queue.", "display.", "songbook.", "player.", "library."];
+        foreach ((string key, string english, string? text) in Translations.Instance.Entries(code)
+            .Where(e => prefixes.Any(prefix => e.Key.StartsWith(prefix, StringComparison.Ordinal))))
         {
-            texts[key["guest.".Length..]] = string.IsNullOrWhiteSpace(text) ? english : text;
+            string outputKey = key.StartsWith("guest.", StringComparison.Ordinal) ? key["guest.".Length..] : key;
+            texts[outputKey] = string.IsNullOrWhiteSpace(text) ? english : text;
         }
 
         return (code, texts);

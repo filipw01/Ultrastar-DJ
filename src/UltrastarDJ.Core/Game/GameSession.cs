@@ -35,6 +35,9 @@ public sealed class GameSession
     public Song Song { get; }
     public Difficulty Difficulty { get; }
 
+    /// <summary>Live display mode. DJs can change it while the song is playing.</summary>
+    public PlaybackMode Mode { get; set; }
+
     /// <summary>Playback speed (1 = normal, 0.5 = half, to practise). The mic delay is real time: slowed down it covers
     /// less of the song.</summary>
     public double Speed { get; set; } = 1.0;

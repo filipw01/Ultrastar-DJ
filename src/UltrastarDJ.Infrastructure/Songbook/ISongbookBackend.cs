@@ -19,7 +19,30 @@ public sealed record SongbookRequestResult(bool Ok, bool UnknownSong, string? Me
 /// requests are still with the DJ but no longer shown.
 /// </summary>
 public sealed record SongbookState(SongbookSong? NowPlaying, IReadOnlyList<SongbookSong> Queue, int SongCount, int LibraryVersion,
-    IReadOnlyList<SongbookMine> Mine, IReadOnlyDictionary<string, string> Taken, bool RequestsOpen, string Session);
+    IReadOnlyList<SongbookMine> Mine, IReadOnlyDictionary<string, string> Taken, bool RequestsOpen, string Session, bool DjAvailable);
+
+/// <summary>A song in the DJ phone's queue or request list.</summary>
+public sealed record SongbookDjSong(string Id, string Title, string Artist, string? Guest, bool Available, bool Blacklisted, bool IsNext);
+
+/// <summary>A singer available on a display and whether they are selected for the next song.</summary>
+public sealed record SongbookDjPlayer(int Id, string Name, bool Selected, double MixGain, bool Muted, int? Voice);
+
+/// <summary>Live state for the authenticated DJ phone page.</summary>
+public sealed record SongbookDjState(string Playback, string? Title, string? Artist, bool IsDuet, string Mode,
+    bool HasTrackMix, double VocalsGain, double InstrumentalGain,
+    bool CanLoad, bool CanPlay,
+    bool CanPause, bool CanResume, bool CanStop, bool CanHome, bool CanPreview, bool RequestsOpen,
+    bool CanCancelLoad, bool CanManageSongSetup, double Speed, double GameGain, int LibraryVersion,
+    IReadOnlyList<SongbookDjSong> Queue, IReadOnlyList<SongbookDjSong> Requests,
+    IReadOnlyList<SongbookDjPlayer> Players);
+
+/// <summary>A command from the DJ phone page. Only the fields for the named action are used.</summary>
+public sealed record SongbookDjAction(string? Action, string? SongId, string? RequestId, int[]? PlayerIds,
+    int? PlayerId, bool? Open, bool? Muted, bool? ConfirmBlacklisted, string? Mode, double? Value,
+    int[]? Voice1PlayerIds, int[]? Voice2PlayerIds);
+
+/// <summary>Whether a DJ phone command ran and an optional user-facing reason if it could not.</summary>
+public sealed record SongbookDjResult(bool Ok, string? Message);
 
 /// <summary>
 /// What the guest server needs from the app. Implemented by the App layer; every member may be called from
@@ -42,8 +65,8 @@ public interface ISongbookBackend
     Task<bool> CancelAsync(string requestId, string clientId);
 
     /// <summary>
-    /// The guest page's texts in the phone's language: <paramref name="acceptLanguages"/> as the browser lists them
-    /// ("de-CH,de,en"), the first one the app has wins, else English. Returns that language's code and the texts.
+    /// The phone pages' texts in the browser's preferred language (for example "de-CH,de,en"), else English.
+    /// Returns that language's code and the relevant translations.
     /// </summary>
     (string Language, IReadOnlyDictionary<string, string> Texts) GuestTexts(string? acceptLanguages);
 
@@ -52,4 +75,10 @@ public interface ISongbookBackend
 
     /// <summary>YouTube id for a guest's preview; USDB songs fetch their text for it (cached). Null if there is none.</summary>
     Task<string?> YouTubeIdAsync(string songId, CancellationToken ct);
+
+    /// <summary>Current state for the authenticated mobile DJ console.</summary>
+    Task<SongbookDjState> DjStateAsync();
+
+    /// <summary>Runs a validated mobile DJ command on the UI thread.</summary>
+    Task<SongbookDjResult> DjActionAsync(SongbookDjAction action);
 }

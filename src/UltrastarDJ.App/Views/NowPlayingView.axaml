@@ -75,6 +75,7 @@
             <c:Icon Glyph="close" FontSize="{StaticResource IconMd}" Foreground="White" />
           </Button>
         </Panel>
+
       </Border>
       <!-- Title / artist, and the DJ's marks on the loaded song: in the game is where a bad song shows. -->
       <Grid ColumnDefinitions="*,Auto">
@@ -162,17 +163,30 @@
             <Button.Flyout>
               <MenuFlyout>
                 <MenuItem Header="1×" ToggleType="Radio" Command="{Binding SetSpeedCommand}" CommandParameter="1"
-                          IsChecked="{Binding SpeedText, Mode=OneWay, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=1×}" />
+                          IsEnabled="{Binding CanSetManualSpeed}" IsChecked="{Binding SpeedText, Mode=OneWay, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=1×}" />
                 <MenuItem Header="0.9×" ToggleType="Radio" Command="{Binding SetSpeedCommand}" CommandParameter="0.9"
-                          IsChecked="{Binding SpeedText, Mode=OneWay, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=0.9×}" />
+                          IsEnabled="{Binding CanSetManualSpeed}" IsChecked="{Binding SpeedText, Mode=OneWay, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=0.9×}" />
                 <MenuItem Header="0.8×" ToggleType="Radio" Command="{Binding SetSpeedCommand}" CommandParameter="0.8"
-                          IsChecked="{Binding SpeedText, Mode=OneWay, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=0.8×}" />
+                          IsEnabled="{Binding CanSetManualSpeed}" IsChecked="{Binding SpeedText, Mode=OneWay, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=0.8×}" />
                 <MenuItem Header="0.7×" ToggleType="Radio" Command="{Binding SetSpeedCommand}" CommandParameter="0.7"
-                          IsChecked="{Binding SpeedText, Mode=OneWay, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=0.7×}" />
+                          IsEnabled="{Binding CanSetManualSpeed}" IsChecked="{Binding SpeedText, Mode=OneWay, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=0.7×}" />
               </MenuFlyout>
             </Button.Flyout>
           </Button>
         </Panel>
+
+        <Button Classes="sidebar" ToolTip.Tip="{Binding ModeText}" MinWidth="54" VerticalAlignment="Center">
+          <TextBlock Text="{Binding ModeTextShort}" FontSize="{StaticResource TextXs}" FontWeight="{StaticResource WeightSemibold}" />
+          <Button.Flyout>
+            <MenuFlyout>
+              <MenuItem Header="{l:T dj.mode_normal}" ToggleType="Radio" Command="{Binding SetModeCommand}" CommandParameter="normal" IsChecked="{Binding Mode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=Normal}" />
+              <MenuItem Header="{l:T dj.mode_no_lyrics}" ToggleType="Radio" Command="{Binding SetModeCommand}" CommandParameter="no-lyrics" IsChecked="{Binding Mode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=NoLyrics}" />
+              <MenuItem Header="{l:T dj.mode_first_word}" ToggleType="Radio" Command="{Binding SetModeCommand}" CommandParameter="first-word" IsChecked="{Binding Mode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=FirstWord}" />
+              <MenuItem Header="{l:T dj.mode_word_blackout}" ToggleType="Radio" Command="{Binding SetModeCommand}" CommandParameter="word-blackout" IsChecked="{Binding Mode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=WordBlackout}" />
+              <MenuItem Header="{l:T dj.mode_speed_round}" ToggleType="Radio" Command="{Binding SetModeCommand}" CommandParameter="speed-round" IsChecked="{Binding Mode, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=SpeedRound}" />
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
 
         <!-- Nothing to play on yet: one clear action instead of four dead buttons -->
         <Button Classes="tonal" Command="{Binding SelectDisplaysCommand}" IsVisible="{Binding NoBeamerOpen}"
@@ -210,6 +224,15 @@
         <c:MeterFader Grid.Column="1" Minimum="0" Maximum="1" ResetValue="0.8" Value="{Binding Gain}" Level="{Binding SongLevel}"
                       MinDb="-40" MaxDb="0" WarnDb="-8" ClipDb="-4" VerticalAlignment="Center" ToolTip.Tip="{l:TK game_player.song_knob, Keys=Cmd+↑ / Cmd+↓}" />
         <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Gain, StringFormat='{}{0:P0}'}" VerticalAlignment="Center" TextAlignment="Right" />
+      </Grid>
+
+      <Grid ColumnDefinitions="Auto,*,44" RowDefinitions="Auto,Auto" IsVisible="{Binding HasTrackMix}">
+        <TextBlock Grid.Row="0" Classes="muted" FontSize="{StaticResource TextSm}" Text="{l:T dj.vocals}" VerticalAlignment="Center" Margin="32,0,8,0" />
+        <Slider Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding VocalsGain, Mode=TwoWay}" VerticalAlignment="Center" />
+        <TextBlock Grid.Row="0" Grid.Column="2" Classes="muted" Text="{Binding VocalsGain, StringFormat='{}{0:P0}'}" VerticalAlignment="Center" TextAlignment="Right" />
+        <TextBlock Grid.Row="1" Classes="muted" FontSize="{StaticResource TextSm}" Text="{l:T dj.instrumental}" VerticalAlignment="Center" Margin="32,0,8,0" />
+        <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding InstrumentalGain, Mode=TwoWay}" VerticalAlignment="Center" />
+        <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" Text="{Binding InstrumentalGain, StringFormat='{}{0:P0}'}" VerticalAlignment="Center" TextAlignment="Right" />
       </Grid>
 
       <!-- Mic mix: one row per player assigned to an open beamer. The mic in the player's colour is the mute button. -->

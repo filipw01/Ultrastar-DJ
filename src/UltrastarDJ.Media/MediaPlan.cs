@@ -9,6 +9,10 @@ namespace UltrastarDJ.Media;
 public sealed record SongMedia
 {
     public string? AudioPath { get; init; }
+    /// <summary>Optional instrumental stem mixed with the vocal stem.</summary>
+    public string? InstrumentalPath { get; init; }
+    public double VocalsGain { get; init; } = 1;
+    public double InstrumentalGain { get; init; }
     public string? VideoPath { get; init; }
     public string? YouTubeId { get; init; }
     public string? BackgroundPath { get; init; }
@@ -42,6 +46,12 @@ public enum StaticBackground
 /// <summary>One player's job inside a plan.</summary>
 public sealed record MediaRole(MediaSource Source, MediaLoadOptions Options);
 
+public enum AudioTrackKind
+{
+    Vocals,
+    Instrumental,
+}
+
 /// <summary>
 /// What each player in a channel plays for a song. Pure data; produced by <see cref="MediaSourceResolver"/>.
 /// </summary>
@@ -49,6 +59,12 @@ public sealed record MediaPlan
 {
     /// <summary>Audio authority. May also carry the video (cases 4 and 6).</summary>
     public required MediaRole Audio { get; init; }
+    /// <summary>Second synchronized audio file when separate vocal and instrumental files are available.</summary>
+    public MediaRole? SecondaryAudio { get; init; }
+    public AudioTrackKind AudioTrack { get; init; } = AudioTrackKind.Vocals;
+    public AudioTrackKind? SecondaryAudioTrack { get; init; }
+    public double VocalsGain { get; init; } = 1;
+    public double InstrumentalGain { get; init; }
     /// <summary>Separate muted visual player (cases 2 and 3); null when the audio role shows the video or there is none.</summary>
     public MediaRole? Visual { get; init; }
     public VideoGapMode GapMode { get; init; }
@@ -77,7 +93,12 @@ public static class MediaSourceResolver
 
         if (hasAudio)
         {
-            MediaRole audio = new(new MediaSource.LocalFile(s.AudioPath!), new MediaLoadOptions { Video = false, StartAt = start, EndAt = end });
+            bool mix = !string.IsNullOrEmpty(s.InstrumentalPath);
+            MediaLoadOptions audioOptions = new() { Video = false, StartAt = start, EndAt = end };
+            MediaRole audio = new(new MediaSource.LocalFile(s.AudioPath!), audioOptions);
+            MediaRole? secondaryAudio = mix ? new MediaRole(new MediaSource.LocalFile(s.InstrumentalPath!), audioOptions) : null;
+            double vocalsGain = mix ? Math.Clamp(s.VocalsGain, 0, 1) : 1;
+            double instrumentalGain = mix ? Math.Clamp(s.InstrumentalGain, 0, 1) : 0;
 
             if (hasVideo)
             {
@@ -85,6 +106,11 @@ public static class MediaSourceResolver
                 {
                     Case = 2,
                     Audio = audio,
+                    SecondaryAudio = secondaryAudio,
+                    AudioTrack = AudioTrackKind.Vocals,
+                    SecondaryAudioTrack = mix ? AudioTrackKind.Instrumental : null,
+                    VocalsGain = vocalsGain,
+                    InstrumentalGain = instrumentalGain,
                     Visual = new MediaRole(new MediaSource.LocalFile(s.VideoPath!), new MediaLoadOptions { Audio = false, MaxHeight = maxHeight, StartAt = start + TimeSpan.FromSeconds(gap) }),
                     GapMode = VideoGapMode.OffsetVisual,
                     VideoGapSec = gap,
@@ -97,6 +123,11 @@ public static class MediaSourceResolver
                 {
                     Case = 3,
                     Audio = audio,
+                    SecondaryAudio = secondaryAudio,
+                    AudioTrack = AudioTrackKind.Vocals,
+                    SecondaryAudioTrack = mix ? AudioTrackKind.Instrumental : null,
+                    VocalsGain = vocalsGain,
+                    InstrumentalGain = instrumentalGain,
                     Visual = new MediaRole(new MediaSource.YouTube(s.YouTubeId!), new MediaLoadOptions { Audio = false, MaxHeight = maxHeight, StartAt = start + TimeSpan.FromSeconds(gap) }),
                     GapMode = VideoGapMode.OffsetVisual,
                     VideoGapSec = gap,
@@ -104,8 +135,8 @@ public static class MediaSourceResolver
             }
 
             return !string.IsNullOrEmpty(s.BackgroundPath)
-                ? new MediaPlan { Case = 1, Audio = audio, Background = StaticBackground.Image, BackgroundPath = s.BackgroundPath }
-                : new MediaPlan { Case = 5, Audio = audio, Background = StaticBackground.Cover, BackgroundPath = s.CoverPath };
+                ? new MediaPlan { Case = 1, Audio = audio, SecondaryAudio = secondaryAudio, AudioTrack = AudioTrackKind.Vocals, SecondaryAudioTrack = mix ? AudioTrackKind.Instrumental : null, VocalsGain = vocalsGain, InstrumentalGain = instrumentalGain, Background = StaticBackground.Image, BackgroundPath = s.BackgroundPath }
+                : new MediaPlan { Case = 5, Audio = audio, SecondaryAudio = secondaryAudio, AudioTrack = AudioTrackKind.Vocals, SecondaryAudioTrack = mix ? AudioTrackKind.Instrumental : null, VocalsGain = vocalsGain, InstrumentalGain = instrumentalGain, Background = StaticBackground.Cover, BackgroundPath = s.CoverPath };
         }
 
         // Mode B: the video file/stream is the audio. Skip the intro for both.

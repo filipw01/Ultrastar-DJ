@@ -321,6 +321,8 @@ public sealed partial class SongDetailsViewModel : ViewModelBase
 
         Add(".txt", s.TxtPath);
         Add(L.T("details.field_audio"), s.AudioPath);
+        Add(L.T("dj.vocals"), s.VocalsPath);
+        Add(L.T("dj.instrumental"), s.InstrumentalPath);
         Add(L.T("details.field_video"), s.VideoPath);
         Add(L.T("details.field_cover"), s.CoverPath);
         Add(L.T("details.field_background"), s.BackgroundPath);

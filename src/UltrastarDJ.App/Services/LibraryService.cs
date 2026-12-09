@@ -61,7 +61,7 @@ public sealed class LibraryService : IDisposable
             try
             {
                 await RescanAsync(source.Id).ConfigureAwait(false);
-                _log.LogInformation("Library upgrade: rescanned {Source} (duets)", source.Label);
+                _log.LogInformation("Library upgrade: rescanned {Source} (song media metadata)", source.Label);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

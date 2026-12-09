@@ -10,6 +10,8 @@ public sealed record SongHeader
     public double? Bpm { get; init; }
     public double? GapMs { get; init; }
     public string? Mp3 { get; init; }
+    public string? Vocals { get; init; }
+    public string? Instrumental { get; init; }
     public string? Cover { get; init; }
     public string? Background { get; init; }
     public string? Video { get; init; }
@@ -65,6 +67,8 @@ public static class UltraStarParser
                 "BPM" => h with { Bpm = Num(value) },
                 "GAP" => h with { GapMs = Num(value) },
                 "MP3" or "AUDIO" => h with { Mp3 = value },
+                "VOCALS" => h with { Vocals = value },
+                "INSTRUMENTAL" => h with { Instrumental = value },
                 "COVER" => h with { Cover = value },
                 "BACKGROUND" => h with { Background = value },
                 // #VIDEO may be a local file or a YouTube URL/id.
@@ -250,6 +254,8 @@ public static class UltraStarParser
             IsDuet = HasTwoVoices(text),
             TxtPath = txtPath,
             AudioPath = Sibling(h.Mp3),
+            VocalsPath = Sibling(h.Vocals),
+            InstrumentalPath = Sibling(h.Instrumental),
             CoverPath = Sibling(h.Cover),
             BackgroundPath = Sibling(h.Background),
             VideoPath = h.Video is { } v && IsVideoFile(v) ? Sibling(v) : null,
