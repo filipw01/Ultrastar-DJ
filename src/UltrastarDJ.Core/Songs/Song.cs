@@ -63,6 +63,17 @@ public sealed record Song
     public string? Voice1 { get; init; }
     public string? Voice2 { get; init; }
     public string? Comment { get; init; }
+    /// <summary>
+    /// <c>#TAGS</c>: the DJ's own keywords ("Christmas, Party"), split with <see cref="ValueList.TagSeparators"/>. The
+    /// entry <see cref="DraftTag"/> is reserved: Ultrastar Creator Tool generated the chart and nobody checked it yet.
+    /// </summary>
+    public string? Tags { get; init; }
+
+    /// <summary>The reserved <see cref="Tags"/> entry of an automatically generated chart (any case).</summary>
+    public const string DraftTag = "Draft";
+
+    /// <summary>A generated chart: singable, but notes and timing may be off.</summary>
+    public bool IsDraft => ValueList.Contains(Tags, DraftTag, ValueList.TagSeparators);
 
     public string? TxtPath { get; init; }
     public string? AudioPath { get; init; }

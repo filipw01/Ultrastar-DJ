@@ -14,7 +14,9 @@ public sealed class SqliteSongRepository : ISongRepository, IDisposable
     // 2: is_duet (a library from version 1 never checked local songs for a second voice → NeedsRescan).
     // 3: instrumental_path, populated from #INSTRUMENTAL in local song text → NeedsRescan.
     // 4: vocals_path, populated from #VOCALS in local song text → NeedsRescan.
-    private const int SchemaVersion = 4;
+    // 5: tags, from #TAGS (Ultrastar Creator Tool's drafts and the DJ's keywords) → NeedsRescan. An older app reading
+    //    this file ignores the column (its own rescans leave it empty until this version scans again).
+    private const int SchemaVersion = 5;
     private readonly string _connectionString;
     private readonly Lock _writeLock = new();
 
@@ -36,27 +38,30 @@ public sealed class SqliteSongRepository : ISongRepository, IDisposable
         {
             c.Execute(Schema);
         }
-        else if (version == 1)
+        else
         {
-            c.Execute("ALTER TABLE songs ADD COLUMN is_duet INTEGER NOT NULL DEFAULT 0;");
-            c.Execute("ALTER TABLE songs ADD COLUMN instrumental_path TEXT;");
-            NeedsRescan = true;
-        }
-        else if (version == 2)
-        {
-            c.Execute("ALTER TABLE songs ADD COLUMN instrumental_path TEXT;");
-            c.Execute("ALTER TABLE songs ADD COLUMN vocals_path TEXT;");
-            NeedsRescan = true;
-        }
-        else if (version == 3)
-        {
-            c.Execute("ALTER TABLE songs ADD COLUMN vocals_path TEXT;");
-            NeedsRescan = true;
-        }
+            // Each step adds what that version lacks; the new columns are only filled by scanning the files again.
+            if (version < 2)
+            {
+                c.Execute("ALTER TABLE songs ADD COLUMN is_duet INTEGER NOT NULL DEFAULT 0;");
+            }
 
-        if (version == 1)
-        {
-            c.Execute("ALTER TABLE songs ADD COLUMN vocals_path TEXT;");
+            if (version < 3)
+            {
+                c.Execute("ALTER TABLE songs ADD COLUMN instrumental_path TEXT;");
+            }
+
+            if (version < 4)
+            {
+                c.Execute("ALTER TABLE songs ADD COLUMN vocals_path TEXT;");
+            }
+
+            if (version < 5)
+            {
+                c.Execute("ALTER TABLE songs ADD COLUMN tags TEXT;");
+            }
+
+            NeedsRescan = version < SchemaVersion;
         }
 
         if (version < SchemaVersion)
@@ -94,7 +99,8 @@ public sealed class SqliteSongRepository : ISongRepository, IDisposable
             usdb_views INTEGER,
             is_duet INTEGER NOT NULL DEFAULT 0,
             instrumental_path TEXT,
-            vocals_path TEXT
+            vocals_path TEXT,
+            tags TEXT
         );
         CREATE INDEX IF NOT EXISTS ix_songs_source ON songs(source_id);
         CREATE INDEX IF NOT EXISTS ix_songs_artist_title ON songs(artist COLLATE NOCASE, title COLLATE NOCASE);
@@ -110,9 +116,9 @@ public sealed class SqliteSongRepository : ISongRepository, IDisposable
             c.Execute(
                 """
                 INSERT INTO songs (id, source_id, title, artist, bpm, gap_ms, year, language, genre, edition, creator,
-                    txt_path, audio_path, instrumental_path, vocals_path, video_path, cover_path, background_path, youtube_id, video_gap_sec, start_sec, end_ms, usdb_id, usdb_views, is_duet)
+                    txt_path, audio_path, instrumental_path, vocals_path, video_path, cover_path, background_path, youtube_id, video_gap_sec, start_sec, end_ms, usdb_id, usdb_views, is_duet, tags)
                 VALUES (@Id, @SourceId, @Title, @Artist, @Bpm, @GapMs, @Year, @Language, @Genre, @Edition, @Creator,
-                    @TxtPath, @AudioPath, @InstrumentalPath, @VocalsPath, @VideoPath, @CoverPath, @BackgroundPath, @YouTubeId, @VideoGapSec, @StartSec, @EndMs, @UsdbId, @UsdbViews, @IsDuet)
+                    @TxtPath, @AudioPath, @InstrumentalPath, @VocalsPath, @VideoPath, @CoverPath, @BackgroundPath, @YouTubeId, @VideoGapSec, @StartSec, @EndMs, @UsdbId, @UsdbViews, @IsDuet, @Tags)
                 """,
                 songs.Select(Row.From), tx);
             tx.Commit();
@@ -177,13 +183,14 @@ public sealed class SqliteSongRepository : ISongRepository, IDisposable
         public int? UsdbId { get; set; }
         public int? UsdbViews { get; set; }
         public bool IsDuet { get; set; }
+        public string? Tags { get; set; }
 
         public static Row From(Song s) => new()
         {
             Id = s.Id, SourceId = s.SourceId, Title = s.Title, Artist = s.Artist, Bpm = s.Bpm, GapMs = s.GapMs, Year = s.Year,
             Language = s.Language, Genre = s.Genre, Edition = s.Edition, Creator = s.Creator, TxtPath = s.TxtPath,
             AudioPath = s.AudioPath, InstrumentalPath = s.InstrumentalPath, VocalsPath = s.VocalsPath, VideoPath = s.VideoPath, CoverPath = s.CoverPath, BackgroundPath = s.BackgroundPath,
-            YouTubeId = s.YouTubeId, VideoGapSec = s.VideoGapSec, StartSec = s.StartSec, EndMs = s.EndMs, UsdbId = s.UsdbId, UsdbViews = s.UsdbViews, IsDuet = s.IsDuet,
+            YouTubeId = s.YouTubeId, VideoGapSec = s.VideoGapSec, StartSec = s.StartSec, EndMs = s.EndMs, UsdbId = s.UsdbId, UsdbViews = s.UsdbViews, IsDuet = s.IsDuet, Tags = s.Tags,
         };
 
         public Song ToSong() => new()
@@ -191,7 +198,7 @@ public sealed class SqliteSongRepository : ISongRepository, IDisposable
             Id = Id, SourceId = SourceId, Title = Title, Artist = Artist, Bpm = Bpm, GapMs = GapMs, Year = Year,
             Language = Language, Genre = Genre, Edition = Edition, Creator = Creator, TxtPath = TxtPath,
             AudioPath = AudioPath, InstrumentalPath = InstrumentalPath, VocalsPath = VocalsPath, VideoPath = VideoPath, CoverPath = CoverPath, BackgroundPath = BackgroundPath,
-            YouTubeId = YouTubeId, VideoGapSec = VideoGapSec, StartSec = StartSec, EndMs = EndMs, UsdbId = UsdbId, UsdbViews = UsdbViews, IsDuet = IsDuet,
+            YouTubeId = YouTubeId, VideoGapSec = VideoGapSec, StartSec = StartSec, EndMs = EndMs, UsdbId = UsdbId, UsdbViews = UsdbViews, IsDuet = IsDuet, Tags = Tags,
         };
     }
 }

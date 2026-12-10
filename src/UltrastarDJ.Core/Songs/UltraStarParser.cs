@@ -25,6 +25,8 @@ public sealed record SongHeader
     public string? Edition { get; init; }
     public string? Creator { get; init; }
     public string? Comment { get; init; }
+    /// <summary><c>#TAGS</c> (format 1.1.0): a comma list of keywords; see <see cref="Song.Tags"/>.</summary>
+    public string? Tags { get; init; }
     /// <summary><c>#RELATIVE:yes</c> — legacy relative beat numbering. Detected, not supported.</summary>
     public bool Relative { get; init; }
     /// <summary>Duet singers: <c>#P1:</c> / <c>#P2:</c>, older <c>#DUETSINGERP1:</c>, or USDB's <c>p1=</c> / <c>p2=</c> in <c>#VIDEO</c>.</summary>
@@ -85,6 +87,7 @@ public static class UltraStarParser
                 "EDITION" => h with { Edition = value },
                 "CREATOR" or "AUTHOR" => h with { Creator = value },
                 "COMMENT" => h with { Comment = value },
+                "TAGS" => h with { Tags = value },
                 "RELATIVE" => h with { Relative = value.Equals("yes", StringComparison.OrdinalIgnoreCase) },
                 _ => h,
             };
@@ -249,6 +252,7 @@ public static class UltraStarParser
             Edition = h.Edition,
             Creator = h.Creator,
             Comment = h.Comment,
+            Tags = h.Tags,
             Voice1 = h.Voice1,
             Voice2 = h.Voice2,
             IsDuet = HasTwoVoices(text),

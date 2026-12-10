@@ -166,4 +166,22 @@ public class UltraStarParserTests
     [Fact]
     public void UsdbVideoTag_StillGivesTheYouTubeId()
         => Assert.Equal("bo_efYhYU2A", UltraStarParser.ParseHeader("#VIDEO:v=bo_efYhYU2A,co=x.jpg,p1=A,p2=B\n").YouTubeId);
+
+    [Fact]
+    public void ParseSong_ReadsTags_AndDraftIgnoringCase()
+    {
+        const string text = "#TITLE:T\n#ARTIST:A\n#BPM:300\n#TAGS:draft, Christmas, Party\n: 0 4 5 La\nE\n";
+
+        Song song = UltraStarParser.ParseSong("/x/a.txt", "a", text)!;
+
+        Assert.Equal("draft, Christmas, Party", song.Tags);
+        Assert.True(song.IsDraft);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Christmas, Party")]
+    [InlineData("Drafty")]
+    public void IsDraft_OnlyForTheWholeDraftEntry(string? tags)
+        => Assert.False(new Song { Id = "a", SourceId = "a", Title = "T", Artist = "A", Bpm = 300, Tags = tags }.IsDraft);
 }

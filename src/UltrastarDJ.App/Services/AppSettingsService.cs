@@ -37,11 +37,35 @@ public sealed class AppSettingsService
     public (double X, double Y)? NowPlayingPosition => _doc.NowPlayingX is { } x && _doc.NowPlayingY is { } y ? (x, y) : null;
 
     /// <summary>Library columns to show (Layout panel).</summary>
-    public IReadOnlySet<LibraryColumn> VisibleColumns => _doc.VisibleColumns is { } v ? v.ToHashSet() : LibraryColumns.DefaultVisible;
+    public IReadOnlySet<LibraryColumn> VisibleColumns
+    {
+        get
+        {
+            HashSet<LibraryColumn> set = [.. _doc.VisibleColumns ?? [.. LibraryColumns.DefaultVisible]];
+            set.Remove(LibraryColumn.Tags);
+            if (_doc.ShowTagsColumn)
+            {
+                set.Add(LibraryColumn.Tags);
+            }
+
+            return set;
+        }
+    }
 
     public void SetColumnVisible(LibraryColumn column, bool visible)
     {
+        if (column == LibraryColumn.Tags)
+        {
+            if (_doc.ShowTagsColumn != visible)
+            {
+                Update(_doc with { ShowTagsColumn = visible });
+            }
+
+            return;
+        }
+
         HashSet<LibraryColumn> set = [.. VisibleColumns];
+        set.Remove(LibraryColumn.Tags);
         if (visible ? set.Add(column) : set.Remove(column))
         {
             Update(_doc with { VisibleColumns = [.. LibraryColumns.All.Where(set.Contains)] });
@@ -116,6 +140,8 @@ public sealed class AppSettingsService
         public double? NowPlayingY { get; init; }
         /// <summary>Null = <see cref="LibraryColumns.DefaultVisible"/> (files written before the Layout panel).</summary>
         public IReadOnlyList<LibraryColumn>? VisibleColumns { get; init; }
+        /// <summary>The Tags column; never in <see cref="VisibleColumns"/>, which older versions read (see <see cref="LibraryColumn.Tags"/>).</summary>
+        public bool ShowTagsColumn { get; init; }
         public bool ShowBrokenSongs { get; init; }
         /// <summary>Stored inverted, like <see cref="HideGridLines"/>: settings files without it show them.</summary>
         public bool HideBlacklistedSongs { get; init; }

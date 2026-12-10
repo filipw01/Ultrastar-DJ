@@ -958,6 +958,16 @@ GitHub #7 (eisenvater25): announce the next singers through the speaker, e.g. on
 - [x] Audio Input's DJ mic card has Test / Stop like a player card; a mic switched on by Test goes off with the panel
 - [x] Verified live (USB headset as DJ mic; on "Get ready", off from the countdown, singers' mics as before)
 
+## Sprint 51 — Song tags and drafts  *(done)*
+
+Ultrastar Creator Tool now writes `#TAGS` (format 1.1.0), with the reserved entry `Draft` for generated charts.
+
+- [x] `#TAGS` read into `Song.Tags`; `Song.IsDraft`; stored in the library (schema 5 → one rescan)
+- [x] Tags filter next to Genre (counts, case ignored, "Drafts" first; hidden while no song has tags)
+- [x] Draft icon before the title; Tags column in Layout (own setting, safe for the installed older app); Status and
+      Tags in the details popup; texts in 13 languages; tests (parser, value list, query, facets, migration)
+- [ ] Phone songbook: a Tags filter (later — the songbook is being reworked in Sprints 44, 45 and 47)
+
 ---
 
 ## Later / ideas

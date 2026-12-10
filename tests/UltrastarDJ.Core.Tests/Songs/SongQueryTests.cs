@@ -153,4 +153,18 @@ public class SongQueryTests
         Song[] songs = [S("Roxanne", "The Police", "a"), S("Shallow [DUET]", "Cooper & Gaga", "usdb") with { IsDuet = true }];
         Assert.Equal(["Shallow [DUET]"], new SongQuery { DuetsOnly = true }.Apply(songs, id => id).Select(s => s.Title));
     }
+
+    [Fact]
+    public void Apply_Tag_MatchesOneEntryIgnoringCase()
+    {
+        Song[] songs =
+        [
+            S("Draft", "A", "a") with { Tags = "Draft, Party" },
+            S("Done", "A", "a") with { Tags = "party" },
+            S("Untagged", "A", "a"),
+        ];
+
+        Assert.Equal(["Done", "Draft"], new SongQuery { Tag = "Party", SortBy = SongSort.Title }.Apply(songs, id => Labels[id]).Select(s => s.Title));
+        Assert.Equal(["Draft"], new SongQuery { Tag = "draft" }.Apply(songs, id => Labels[id]).Select(s => s.Title));
+    }
 }

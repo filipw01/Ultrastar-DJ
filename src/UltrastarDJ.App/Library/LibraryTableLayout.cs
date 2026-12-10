@@ -71,6 +71,9 @@ public sealed class LibraryTableLayout : ObservableObject
     public bool ShowGenre => _visible.Contains(LibraryColumn.Genre);
     public GridLength GenreWidth => WidthOf(LibraryColumn.Genre);
 
+    public bool ShowTags => _visible.Contains(LibraryColumn.Tags);
+    public GridLength TagsWidth => WidthOf(LibraryColumn.Tags);
+
     public bool ShowEdition => _visible.Contains(LibraryColumn.Edition);
     public GridLength EditionWidth => WidthOf(LibraryColumn.Edition);
 

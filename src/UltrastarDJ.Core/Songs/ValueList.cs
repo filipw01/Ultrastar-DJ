@@ -3,7 +3,7 @@ using System.Buffers;
 namespace UltrastarDJ.Core.Songs;
 
 /// <summary>
-/// <c>#LANGUAGE</c> and <c>#GENRE</c> hold lists ("English, French", "Pop, Rock"). The library filters offer each
+/// <c>#LANGUAGE</c>, <c>#GENRE</c> and <c>#TAGS</c> hold lists ("English, French", "Pop, Rock"). The library filters offer each
 /// value once and match a song when the chosen value is one of its entries — as usdb_syncer does
 /// (<c>usdb_song.py</c> languages/genres). Qualifiers stay part of the value: "Chinese (romanized)" is its own entry.
 /// </summary>
@@ -14,6 +14,9 @@ public static class ValueList
 
     /// <summary>Genres split on commas only: "R&amp;B/Soul" is one genre.</summary>
     public static readonly SearchValues<char> GenreSeparators = SearchValues.Create(",");
+
+    /// <summary>The format (1.1.0) separates <c>#TAGS</c> with commas.</summary>
+    public static readonly SearchValues<char> TagSeparators = GenreSeparators;
 
     public static IReadOnlyList<string> Split(string? text, SearchValues<char> separators)
     {

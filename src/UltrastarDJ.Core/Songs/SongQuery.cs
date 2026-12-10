@@ -13,6 +13,7 @@ public enum SongSort
     Edition,
     Creator,
     Bpm,
+    Tags,
 }
 
 /// <summary>
@@ -33,6 +34,8 @@ public sealed record SongQuery
     public string? Language { get; init; }
     /// <summary><c>null</c> = any genre. One entry of the song's list, like <see cref="Language"/>.</summary>
     public string? Genre { get; init; }
+    /// <summary><c>null</c> = any tag. One entry of the song's <see cref="Song.Tags"/>; <see cref="Song.DraftTag"/> finds the drafts.</summary>
+    public string? Tag { get; init; }
     /// <summary>Song sources to keep (<see cref="Song.SourceId"/>); <c>null</c> = all sources.</summary>
     public IReadOnlySet<string>? SourceIds { get; init; }
     /// <summary>Exact <see cref="Song.Stars"/>; songs without stars (local) are dropped. <c>null</c> = no rating filter.</summary>
@@ -61,6 +64,7 @@ public sealed record SongQuery
 
     public bool MatchesLanguage(Song s) => Language is null || ValueList.Contains(s.Language, Language, ValueList.LanguageSeparators);
     public bool MatchesGenre(Song s) => Genre is null || ValueList.Contains(s.Genre, Genre, ValueList.GenreSeparators);
+    public bool MatchesTag(Song s) => Tag is null || ValueList.Contains(s.Tags, Tag, ValueList.TagSeparators);
     public bool MatchesStars(Song s) => FavouritesOnly ? FavouriteIds.Contains(s.Id)
         : BrokenOnly ? BrokenIds.Contains(s.Id)
         : BlacklistedOnly ? BlacklistedIds.Contains(s.Id)
@@ -74,7 +78,7 @@ public sealed record SongQuery
     public IEnumerable<Song> Apply(IEnumerable<Song> songs, Func<string, string> sourceLabel)
     {
         SongSearch search = SongSearch.For(Search);
-        bool Filters(Song s) => !IsHidden(s) && MatchesLanguage(s) && MatchesGenre(s) && MatchesStars(s) && MatchesSource(s);
+        bool Filters(Song s) => !IsHidden(s) && MatchesLanguage(s) && MatchesGenre(s) && MatchesTag(s) && MatchesStars(s) && MatchesSource(s);
         List<Song> filtered = [.. songs.Where(s => Filters(s) && search.Matches(s))];
         // Few songs found: a typo is likely — songs that match with one are added (never when the search found plenty).
         if (!search.IsEmpty && filtered.Count < SimilarBelow)
@@ -93,6 +97,7 @@ public sealed record SongQuery
             SongSort.Edition => Order(filtered, s => s.Edition ?? ""),
             SongSort.Creator => Order(filtered, s => s.Creator ?? ""),
             SongSort.Bpm => Order(filtered, s => s.Bpm),
+            SongSort.Tags => Order(filtered, s => s.Tags ?? ""),
             _ => Order(filtered, s => s.Artist),
         };
 

@@ -29,7 +29,7 @@
   <Grid RowDefinitions="Auto,Auto,*,Auto">
     <Border Grid.Row="0" Classes="titlebar" Padding="{StaticResource Pad3}" Height="{StaticResource TopBarHeight}"
             BorderBrush="{DynamicResource BrushOutlineVariant}" BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto">
         <!-- The clear X floats over the search box (same cell, drawn after it): visible whenever there is text — Fluent's
              own X shows only while the box has focus — and it cannot change the box's size. -->
         <Panel Grid.Column="0" Margin="0,0,16,0">
@@ -149,7 +149,40 @@
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
-        <ComboBox Grid.Column="4" ItemsSource="{Binding Sources}" c:FitWidestItem.IsEnabled="True" c:FitWidestItem.Suffix=" (88,888)" SelectedItem="{Binding Source}" MinWidth="140" ToolTip.Tip="{l:T library.song_source}">
+        <ComboBox Grid.Column="4" ItemsSource="{Binding Tags}" c:FitWidestItem.IsEnabled="True" c:FitWidestItem.Suffix=" (88,888)" SelectedItem="{Binding Tag}" IsVisible="{Binding HasTags}" MinWidth="120" Margin="0,0,8,0" ToolTip.Tip="{l:T library.tags_filter_tip}">
+          <!-- Closed box: just the name; the counts are for choosing, in the open list. -->
+          <ComboBox.SelectionBoxItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <TextBlock>
+                <TextBlock.Text>
+                  <MultiBinding Converter="{x:Static vm:FacetConverters.TagName}">
+                    <Binding />
+                    <Binding Path="Code" Source="{x:Static l:Translations.Instance}" />
+                  </MultiBinding>
+                </TextBlock.Text>
+              </TextBlock>
+            </DataTemplate>
+          </ComboBox.SelectionBoxItemTemplate>
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <TextBlock>
+                <TextBlock.Text>
+                  <MultiBinding Converter="{x:Static vm:FacetConverters.Label}" ConverterParameter="tag">
+                    <Binding />
+                    <Binding Path="$parent[UserControl].((vm:LibraryViewModel)DataContext).Facets" />
+                  </MultiBinding>
+                </TextBlock.Text>
+                <TextBlock.Opacity>
+                  <MultiBinding Converter="{x:Static vm:FacetConverters.Opacity}" ConverterParameter="tag">
+                    <Binding />
+                    <Binding Path="$parent[UserControl].((vm:LibraryViewModel)DataContext).Facets" />
+                  </MultiBinding>
+                </TextBlock.Opacity>
+              </TextBlock>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <ComboBox Grid.Column="5" ItemsSource="{Binding Sources}" c:FitWidestItem.IsEnabled="True" c:FitWidestItem.Suffix=" (88,888)" SelectedItem="{Binding Source}" MinWidth="140" ToolTip.Tip="{l:T library.song_source}">
           <!-- Closed box: just the name; the counts are for choosing, in the open list. -->
           <ComboBox.SelectionBoxItemTemplate>
             <DataTemplate x:DataType="vm:SourceOption">
@@ -183,7 +216,7 @@
           </ComboBox.ItemTemplate>
         </ComboBox>
         <!-- Always in place (nothing shifts when a filter is set); dimmed while there is nothing to clear. -->
-        <Button Grid.Column="5" Classes="text" Margin="8,0,0,0" Command="{Binding ClearFiltersCommand}"
+        <Button Grid.Column="6" Classes="text" Margin="8,0,0,0" Command="{Binding ClearFiltersCommand}"
                 ToolTip.Tip="{l:T library.clear_search_filters_rating}">
           <c:Icon Glyph="filter_list_off" FontSize="{StaticResource IconSm}" VerticalAlignment="Center" />
         </Button>
@@ -202,6 +235,7 @@
             <ColumnDefinition Width="{Binding Table.YearWidth}" />
             <ColumnDefinition Width="{Binding Table.LanguageWidth}" />
             <ColumnDefinition Width="{Binding Table.GenreWidth}" />
+            <ColumnDefinition Width="{Binding Table.TagsWidth}" />
             <ColumnDefinition Width="{Binding Table.EditionWidth}" />
             <ColumnDefinition Width="{Binding Table.CreatorWidth}" />
             <ColumnDefinition Width="{Binding Table.BpmWidth}" />
@@ -215,12 +249,13 @@
           <Button Grid.Column="2" Classes="header" IsVisible="{Binding Table.ShowYear}" Command="{Binding SortByCommand}" CommandParameter="{x:Static core:SongSort.Year}"><TextBlock Classes="label" Text="{Binding YearHeader}" TextTrimming="CharacterEllipsis" /></Button>
           <Button Grid.Column="3" Classes="header" IsVisible="{Binding Table.ShowLanguage}" Command="{Binding SortByCommand}" CommandParameter="{x:Static core:SongSort.Language}"><TextBlock Classes="label" Text="{Binding LanguageHeader}" TextTrimming="CharacterEllipsis" /></Button>
           <Button Grid.Column="4" Classes="header" IsVisible="{Binding Table.ShowGenre}" Command="{Binding SortByCommand}" CommandParameter="{x:Static core:SongSort.Genre}"><TextBlock Classes="label" Text="{Binding GenreHeader}" TextTrimming="CharacterEllipsis" /></Button>
-          <Button Grid.Column="5" Classes="header" IsVisible="{Binding Table.ShowEdition}" Command="{Binding SortByCommand}" CommandParameter="{x:Static core:SongSort.Edition}"><TextBlock Classes="label" Text="{Binding EditionHeader}" TextTrimming="CharacterEllipsis" /></Button>
-          <Button Grid.Column="6" Classes="header" IsVisible="{Binding Table.ShowCreator}" Command="{Binding SortByCommand}" CommandParameter="{x:Static core:SongSort.Creator}"><TextBlock Classes="label" Text="{Binding CreatorHeader}" TextTrimming="CharacterEllipsis" /></Button>
-          <Button Grid.Column="7" Classes="header" IsVisible="{Binding Table.ShowBpm}" Command="{Binding SortByCommand}" CommandParameter="{x:Static core:SongSort.Bpm}"><TextBlock Classes="label" Text="{Binding BpmHeader}" TextTrimming="CharacterEllipsis" /></Button>
-          <Button Grid.Column="8" Classes="header" IsVisible="{Binding Table.ShowRating}" Command="{Binding SortByCommand}" CommandParameter="{x:Static core:SongSort.Rating}"><TextBlock Classes="label" Text="{Binding RatingHeader}" TextTrimming="CharacterEllipsis" /></Button>
-          <Button Grid.Column="9" Classes="header" IsVisible="{Binding Table.ShowSource}" Command="{Binding SortByCommand}" CommandParameter="{x:Static core:SongSort.Source}"><TextBlock Classes="label" Text="{Binding SourceHeader}" TextTrimming="CharacterEllipsis" /></Button>
-          <TextBlock Grid.Column="10" Classes="label" Text="{l:T library.media}" IsVisible="{Binding Table.ShowMedia}" />
+          <Button Grid.Column="5" Classes="header" IsVisible="{Binding Table.ShowTags}" Command="{Binding SortByCommand}" CommandParameter="{x:Static core:SongSort.Tags}"><TextBlock Classes="label" Text="{Binding TagsHeader}" TextTrimming="CharacterEllipsis" /></Button>
+          <Button Grid.Column="6" Classes="header" IsVisible="{Binding Table.ShowEdition}" Command="{Binding SortByCommand}" CommandParameter="{x:Static core:SongSort.Edition}"><TextBlock Classes="label" Text="{Binding EditionHeader}" TextTrimming="CharacterEllipsis" /></Button>
+          <Button Grid.Column="7" Classes="header" IsVisible="{Binding Table.ShowCreator}" Command="{Binding SortByCommand}" CommandParameter="{x:Static core:SongSort.Creator}"><TextBlock Classes="label" Text="{Binding CreatorHeader}" TextTrimming="CharacterEllipsis" /></Button>
+          <Button Grid.Column="8" Classes="header" IsVisible="{Binding Table.ShowBpm}" Command="{Binding SortByCommand}" CommandParameter="{x:Static core:SongSort.Bpm}"><TextBlock Classes="label" Text="{Binding BpmHeader}" TextTrimming="CharacterEllipsis" /></Button>
+          <Button Grid.Column="9" Classes="header" IsVisible="{Binding Table.ShowRating}" Command="{Binding SortByCommand}" CommandParameter="{x:Static core:SongSort.Rating}"><TextBlock Classes="label" Text="{Binding RatingHeader}" TextTrimming="CharacterEllipsis" /></Button>
+          <Button Grid.Column="10" Classes="header" IsVisible="{Binding Table.ShowSource}" Command="{Binding SortByCommand}" CommandParameter="{x:Static core:SongSort.Source}"><TextBlock Classes="label" Text="{Binding SourceHeader}" TextTrimming="CharacterEllipsis" /></Button>
+          <TextBlock Grid.Column="11" Classes="label" Text="{l:T library.media}" IsVisible="{Binding Table.ShowMedia}" />
         </Grid>
 
         <ListBox Grid.Row="1" x:Name="SongList" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}"
@@ -240,6 +275,7 @@
                   <ColumnDefinition Width="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.YearWidth}" />
                   <ColumnDefinition Width="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.LanguageWidth}" />
                   <ColumnDefinition Width="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.GenreWidth}" />
+                  <ColumnDefinition Width="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.TagsWidth}" />
                   <ColumnDefinition Width="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.EditionWidth}" />
                   <ColumnDefinition Width="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.CreatorWidth}" />
                   <ColumnDefinition Width="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.BpmWidth}" />
@@ -281,8 +317,8 @@
                   </ContextMenu>
                 </Grid.ContextMenu>
                 <!-- Before the title: ⚠ the last load failed for a reason of the song's own (LoadFailureService); the DJ's
-                     marks (SongMarksService): blacklisted, broken (tooltip: the note) and favourite. -->
-                <Grid Grid.Column="0" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*">
+                     marks (SongMarksService): blacklisted, broken (tooltip: the note) and favourite; duet; a generated draft (#TAGS). -->
+                <Grid Grid.Column="0" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*">
                   <c:Icon Glyph="warning" FontSize="{StaticResource IconMd}" Foreground="{DynamicResource BrushError}" VerticalAlignment="Center" Margin="0,0,6,0"
                           IsVisible="{Binding HasFailure}" ToolTip.Tip="{Binding FailureTip}" Background="Transparent" />
                   <c:Icon Grid.Column="1" Glyph="block" FontSize="{StaticResource IconMd}" Foreground="{DynamicResource BrushError}" VerticalAlignment="Center" Margin="0,0,6,0"
@@ -293,7 +329,9 @@
                           IsVisible="{Binding IsFavourite}" ToolTip.Tip="{l:T library.favourite}" Background="Transparent" />
                   <c:Icon Grid.Column="4" Glyph="group" FontSize="{StaticResource IconMd}" Foreground="{DynamicResource BrushDuet}" VerticalAlignment="Center" Margin="0,0,6,0"
                           IsVisible="{Binding IsDuet}" ToolTip.Tip="{l:T library.duet_two_voices}" Background="Transparent" />
-                  <TextBlock Grid.Column="5" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <c:Icon Grid.Column="5" Glyph="edit_note" FontSize="{StaticResource IconMd}" Foreground="{DynamicResource BrushTertiary}" VerticalAlignment="Center" Margin="0,0,6,0"
+                          IsVisible="{Binding IsDraft}" ToolTip.Tip="{l:T library.draft_tip}" Background="Transparent" />
+                  <TextBlock Grid.Column="6" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </Grid>
                 <TextBlock Grid.Column="1" Text="{Binding Artist}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
                            IsVisible="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.ShowArtist}" />
@@ -303,15 +341,17 @@
                            IsVisible="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.ShowLanguage}" />
                 <TextBlock Grid.Column="4" Text="{Binding Genre}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
                            IsVisible="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.ShowGenre}" />
-                <TextBlock Grid.Column="5" Text="{Binding Edition}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
+                <TextBlock Grid.Column="5" Text="{Binding Tags}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
+                           IsVisible="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.ShowTags}" />
+                <TextBlock Grid.Column="6" Text="{Binding Edition}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
                            IsVisible="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.ShowEdition}" />
-                <TextBlock Grid.Column="6" Text="{Binding Creator}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
+                <TextBlock Grid.Column="7" Text="{Binding Creator}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
                            IsVisible="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.ShowCreator}" />
-                <TextBlock Grid.Column="7" Text="{Binding Bpm}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
+                <TextBlock Grid.Column="8" Text="{Binding Bpm}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
                            IsVisible="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.ShowBpm}" />
-                <TextBlock Grid.Column="8" Text="{Binding Stars}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
+                <TextBlock Grid.Column="9" Text="{Binding Stars}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
                            IsVisible="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.ShowRating}" />
-                <Border Grid.Column="9" IsVisible="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.ShowSource}" Background="{DynamicResource BrushSecondaryContainer}" CornerRadius="{StaticResource RadiusFull}" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Center"
+                <Border Grid.Column="10" IsVisible="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.ShowSource}" Background="{DynamicResource BrushSecondaryContainer}" CornerRadius="{StaticResource RadiusFull}" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Center"
                         Classes.usdb="{Binding IsUsdb}">
                   <Border.Styles>
                     <Style Selector="TextBlock">
@@ -326,12 +366,12 @@
                   </Border.Styles>
                   <TextBlock Text="{Binding Source}" FontSize="{StaticResource TextXs}" TextTrimming="CharacterEllipsis" MaxWidth="70" />
                 </Border>
-                <StackPanel Grid.Column="10" IsVisible="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.ShowMedia}" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <StackPanel Grid.Column="11" IsVisible="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).Table.ShowMedia}" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                   <c:Icon Glyph="music_note" FontSize="{StaticResource IconSm}" IsVisible="{Binding HasLocalAudio}" ToolTip.Tip="{l:T library.local_audio}" />
                   <c:Icon Glyph="movie" FontSize="{StaticResource IconSm}" IsVisible="{Binding HasLocalVideo}" ToolTip.Tip="{l:T library.local_video}" />
                   <c:Icon Glyph="smart_display" FontSize="{StaticResource IconSm}" IsVisible="{Binding HasYouTube}" ToolTip.Tip="YouTube" />
                 </StackPanel>
-                <Button Grid.Column="11" Classes="sidebar" Width="28" Height="28" ToolTip.Tip="{l:T library.actions}">
+                <Button Grid.Column="12" Classes="sidebar" Width="28" Height="28" ToolTip.Tip="{l:T library.actions}">
                   <Button.Flyout>
                     <MenuFlyout>
                       <MenuItem Header="{l:T library.preview}" InputGesture="Enter" Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).PreviewCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding UnavailableTip}" ToolTip.ShowOnDisabled="True">

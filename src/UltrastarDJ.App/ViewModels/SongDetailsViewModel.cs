@@ -215,6 +215,7 @@ public sealed partial class SongDetailsViewModel : ViewModelBase
         Edition = h.Edition ?? song.Edition,
         Creator = h.Creator ?? song.Creator,
         Comment = h.Comment ?? song.Comment,
+        Tags = h.Tags ?? song.Tags,
     };
 
     private static IReadOnlyList<DetailField> FieldsOf(Song s)
@@ -235,6 +236,10 @@ public sealed partial class SongDetailsViewModel : ViewModelBase
         Add(L.T("details.field_edition"), s.Edition);
         Add(L.T("details.field_creator"), s.Creator);
         Add(L.T("details.field_comment"), s.Comment);
+        // Draft is a status, not one of the DJ's keywords: its own line, left out of the tags.
+        Add(L.T("details.field_status"), s.IsDraft ? L.T("details.draft") : null);
+        Add(L.T("details.field_tags"), string.Join(", ", ValueList.Split(s.Tags, ValueList.TagSeparators)
+            .Where(t => !t.Equals(Song.DraftTag, StringComparison.OrdinalIgnoreCase))));
         Add("BPM", s.Bpm > 0 ? s.Bpm.ToString("0.##", inv) : null);
         Add("GAP", s.GapMs != 0 ? $"{s.GapMs.ToString("0", inv)} ms" : null);
         Add("VIDEOGAP", s.VideoGapSec is { } vg and not 0 ? $"{vg.ToString("0.###", inv)} s" : null);

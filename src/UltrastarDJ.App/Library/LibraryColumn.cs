@@ -15,6 +15,11 @@ public enum LibraryColumn
     Year,
     Language,
     Genre,
+    /// <summary>
+    /// <c>#TAGS</c>. Stored apart from the other columns (<c>ShowTagsColumn</c> in the app settings):
+    /// a name an older app does not know in the saved column list would make it reset all its settings.
+    /// </summary>
+    Tags,
     Edition,
     Creator,
     Bpm,
@@ -46,6 +51,7 @@ public static class LibraryColumns
         // Room for "Japanese (romanized)" — the longest common value.
         LibraryColumn.Language => new GridLength(170),
         LibraryColumn.Genre => new GridLength(180),
+        LibraryColumn.Tags => new GridLength(160),
         LibraryColumn.Edition => new GridLength(160),
         LibraryColumn.Creator => new GridLength(130),
         LibraryColumn.Bpm => new GridLength(60),
@@ -64,6 +70,7 @@ public static class LibraryColumns
         LibraryColumn.Year => SongSort.Year,
         LibraryColumn.Language => SongSort.Language,
         LibraryColumn.Genre => SongSort.Genre,
+        LibraryColumn.Tags => SongSort.Tags,
         LibraryColumn.Edition => SongSort.Edition,
         LibraryColumn.Creator => SongSort.Creator,
         LibraryColumn.Bpm => SongSort.Bpm,

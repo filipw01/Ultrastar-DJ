@@ -103,4 +103,26 @@ public class SongFacetsTests
         Song[] songs = [.. Songs.Select(s => s.Title is "One" or "Three" ? s with { IsDuet = true } : s)];
         Assert.Equal(1, SongFacets.Of(songs, new SongQuery { Language = "German" }).Duets);   // Three is German
     }
+
+    [Fact]
+    public void Tags_AreCountedUnderTheOtherFilters_AndFilterTheOthers()
+    {
+        Song[] songs =
+        [
+            S("One", "a", "English", "Pop") with { Tags = "Draft, Christmas" },
+            S("Two", "a", "English", "Rock") with { Tags = "christmas" },
+            S("Three", "a", "German", "Pop"),
+        ];
+
+        SongFacets all = SongFacets.Of(songs, new SongQuery { Language = "English" });
+        Assert.Equal(2, all.Tags["Christmas"]);
+        Assert.Equal(1, all.Tags["Draft"]);
+        Assert.Equal(2, all.TagTotal);                  // songs, not tags: "Three" is German
+
+        SongFacets drafts = SongFacets.Of(songs, new SongQuery { Tag = "Draft" });
+        Assert.Equal(1, drafts.Genres["Pop"]);
+        Assert.False(drafts.Genres.ContainsKey("Rock"));
+        Assert.Equal(3, drafts.TagTotal);               // its own filter does not narrow it
+        Assert.Equal(1, drafts.LanguageTotal);
+    }
 }

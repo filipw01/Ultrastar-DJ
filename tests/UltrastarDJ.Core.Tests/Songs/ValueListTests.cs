@@ -51,4 +51,11 @@ public class ValueListTests
 
         Assert.Equal(["Chinese (romanized)", "English", "French"], ValueList.Distinct(texts, ValueList.LanguageSeparators));
     }
+
+    [Fact]
+    public void Tags_SplitOnComma_AndMatchIgnoringCase()
+    {
+        Assert.Equal(["Draft", "Rock & Roll", "Party/Dance"], ValueList.Split("Draft, Rock & Roll ,Party/Dance", ValueList.TagSeparators));
+        Assert.True(ValueList.Contains("Draft, Christmas", "christmas", ValueList.TagSeparators));
+    }
 }
